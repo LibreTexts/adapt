@@ -1,13 +1,19 @@
 <template>
   <b-modal :id="modalId"
-           title="Assignment Saved: Recalculate Late Penalties?"
+           :title="source === 'canvas' ? 'Due Dates from Canvas: Recalculate Late Penalties?' : 'Assignment Saved: Recalculate Late Penalties?'"
            size="lg"
            no-close-on-backdrop
            no-close-on-esc
            hide-header-close
   >
     <div v-if="preview">
-      <p>
+      <p v-if="source === 'canvas'">
+        You accepted new due dates from Canvas for <strong>{{ assignmentName }}</strong>, and ADAPT now has them.
+        Because of the new dates, late penalties change for
+        {{ preview.students.length }} {{ preview.students.length === 1 ? 'student' : 'students' }}.
+        Would you like to recalculate {{ preview.students.length === 1 ? 'their score' : 'their scores' }}?
+      </p>
+      <p v-else>
         Your changes to <strong>{{ assignmentName }}</strong> are saved. Because the due date changed,
         late penalties change for
         {{ preview.students.length }} {{ preview.students.length === 1 ? 'student' : 'students' }}.
@@ -86,6 +92,8 @@ import axios from 'axios'
 /**
  * After an assignment save reports check_late_penalties, the page calls check(). The modal opens only
  * if recalculating would change some scores, and emits "recalculated" once the new scores are saved.
+ * check(..., 'canvas') is for due dates the Canvas sync copied from Canvas (CanvasSyncSettings.vue); it
+ * resolves to true if the modal opened.
  */
 export default {
   name: 'RecalculateLatePenaltiesModal',
@@ -98,6 +106,7 @@ export default {
   data: () => ({
     assignmentId: 0,
     assignmentName: '',
+    source: 'save',
     preview: null,
     processing: false,
     fields: [
@@ -125,22 +134,25 @@ export default {
     }
   },
   methods: {
-    async check (assignmentId, assignmentName) {
+    async check (assignmentId, assignmentName, source = 'save') {
       this.assignmentId = assignmentId
       this.assignmentName = assignmentName
+      this.source = source
       try {
         const { data } = await axios.get(`/api/assignments/${assignmentId}/late-penalty-recalculation`)
         if (data.type !== 'success') {
           this.$noty.error(data.message)
-          return
+          return false
         }
         if (data.students.length) {
           this.preview = data
           this.$bvModal.show(this.modalId)
+          return true
         }
       } catch (error) {
         this.$noty.error(error.message)
       }
+      return false
     },
     async recalculate () {
       this.processing = true

@@ -206,6 +206,7 @@
 
 <script>
 import 'vue-loading-overlay/dist/vue-loading.css'
+import { confirmCanvasChanges, shownChangeLine } from '~/helpers/CanvasSyncConfirm'
 import axios from 'axios'
 import QuestionCircleTooltip from './QuestionCircleTooltip.vue'
 
@@ -352,6 +353,14 @@ export default {
     async submitShowHideAssignmentProperty (property) {
       let url = ''
       let initModal = ''
+      if (property === 'shown' && !await confirmCanvasChanges(this,
+        this.assignment.course_id || (this.$route && this.$route.params.courseId),
+        this.assignment,
+        [shownChangeLine(!+this.assignment.shown)])) {
+        // put the switch back
+        this.$emit('refreshPage')
+        return false
+      }
       try {
         switch (property) {
           case ('shown'):

@@ -418,6 +418,26 @@ class AssignmentSyncQuestion extends Model
      * @return int
      * @throws Exception
      */
+    /**
+     * Questions (and the "add question" forms) say "rich text" or "plain text"; assignment_question stores "text"
+     * with the editor ("rich"/"plain") on its own.  A "rich text" stored as the type shows students no text box
+     * (find:richTextError used to fix those rows after the fact).
+     *
+     * @param mixed $open_ended_submission_type
+     * @param string|null $open_ended_text_editor
+     * @return array [type, editor]
+     */
+    public static function openEndedTypeForAssignment($open_ended_submission_type, ?string $open_ended_text_editor): array
+    {
+        if (in_array($open_ended_submission_type, ['rich text', 'plain text'], true)) {
+            return ['text', str_replace(' text', '', $open_ended_submission_type)];
+        }
+        if ($open_ended_submission_type === 'text') {
+            return ['text', $open_ended_text_editor ?: 'rich'];
+        }
+        return [$open_ended_submission_type, $open_ended_text_editor];
+    }
+
     public
     function store(Assignment         $assignment,
                    Question           $question,
@@ -433,6 +453,8 @@ class AssignmentSyncQuestion extends Model
             $open_ended_submission_type = $question->open_ended_submission_type;
         }
         $open_ended_text_editor = $assignment->default_open_ended_text_editor;
+        //a question's own type is "rich text"/"plain text"; in an assignment that's "text" plus an editor
+        [$open_ended_submission_type, $open_ended_text_editor] = self::openEndedTypeForAssignment($open_ended_submission_type, $open_ended_text_editor);
         if ($assignment->isBetaAssignment()) {
             $alpha_assignment_id = BetaAssignment::find($assignment->id)->alpha_assignment_id;
             $alpha_assignment_question = DB::table('assignment_question')
@@ -554,9 +576,7 @@ class AssignmentSyncQuestion extends Model
 
         $question_revision_id = Question::find($question_id)->latestQuestionRevision('id');
         $question = Question::find($question_id);
-        if ($open_ended_submission_type === 'rich text') {
-            $open_ended_submission_type = 'text';
-        }
+        [$open_ended_submission_type, $open_ended_text_editor] = self::openEndedTypeForAssignment($open_ended_submission_type, $open_ended_text_editor);
         DB::table('assignment_question')
             ->insertGetId([
                 'assignment_id' => $assignment->id,
@@ -567,7 +587,6 @@ class AssignmentSyncQuestion extends Model
                 'question_revision_id' => $question_revision_id,
                 'custom_rubric' => $custom_rubric,
                 'open_ended_submission_type' => $question->isDiscussIt() ? 0 : $open_ended_submission_type,
-                'open_ended_text_editor' => $open_ended_submission_type === 'text' ? 'rich text' : null,
                 'discuss_it_settings' => Helper::defaultDiscussItSettings(),
                 'completion_scoring_mode' => $assignment->scoring_type === 'c' ? $assignment->default_completion_scoring_mode : null,
                 'open_ended_text_editor' => $open_ended_text_editor]);

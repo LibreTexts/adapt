@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Canvas\CanvasRosterLock;
+use App\Services\Canvas\CanvasRosterSync;
+use App\Services\Canvas\CanvasSectionWrite;
+use Illuminate\Support\Facades\Cache;
 use App\AssignmentGroup;
 use App\AssignmentGroupWeight;
 use App\AssignToUser;
@@ -21,6 +25,8 @@ use Illuminate\Support\Facades\Gate;
 
 class SectionController extends Controller
 {
+    const CANVAS_NAME_MESSAGE = "This section's name comes from its Canvas section, so please rename it in Canvas (Canvas course Settings, then Sections). ADAPT picks up the new name at the next sync.";
+
 
     public function canCreateStudentAccessCodes(Request $request)
     {
@@ -45,8 +51,9 @@ class SectionController extends Controller
     {
         $response['has_enrolled_users'] = true;
         try {
-            $response['number_of_enrolled_users'] = count($section->enrolledUsers()->pluck('user_id'));
-            $response['has_enrolled_users'] = $response['number_of_enrolled_users'] > 1;
+            //real students only: every section also has its own test student (fake_student)
+            $response['number_of_enrolled_users'] = $section->enrolledUsers()->where('users.fake_student', 0)->count();
+            $response['has_enrolled_users'] = $response['number_of_enrolled_users'] > 0;
             $response['type'] = 'success';
 
         } catch (Exception $e) {
@@ -206,6 +213,12 @@ class SectionController extends Controller
             DB::commit();
             $response['type'] = 'success';
             $response['message'] = "The section <strong>{$data['name']}</strong> has been created.";
+            //optional, with the Canvas sync: create it in Canvas too and match the two (CanvasSectionWrite)
+            if ($request->create_in_canvas) {
+                $canvas_result = $this->_createInCanvas($course, $section);
+                $response['type'] = $canvas_result['type'];
+                $response['message'] = $canvas_result['message'];
+            }
         } catch (Exception $e) {
 
             $h = new Handler(app());
@@ -216,6 +229,32 @@ class SectionController extends Controller
 
     }
 
+
+    /**
+     * Creates a new ADAPT section in Canvas too, and matches the two.
+     *
+     * @param Course $course
+     * @param Section $section
+     * @return array ['type', 'message']
+     */
+    private function _createInCanvas(Course $course, Section $section): array
+    {
+        $created_here = "The section <strong>$section->name</strong> has been created in ADAPT";
+        try {
+            $created = (new CanvasSectionWrite())->create($course, $section->name);
+        } catch (Exception $e) {
+            (new Handler(app()))->report($e);
+            $created = ['type' => 'error', 'message' => "ADAPT couldn't reach Canvas."];
+        }
+        if ($created['type'] !== 'success') {
+            return ['type' => 'info',
+                'message' => "$created_here, but not in Canvas: {$created['message']} You can create it in Canvas yourself, then match the two under \"Match sections\"."];
+        }
+        DB::table('sections')->where('id', $section->id)->update(['lms_section_id' => $created['id'], 'lms_section_unpaired' => 0]);
+        Cache::forget(CanvasRosterSync::unmatchedCacheKey($course));
+        return ['type' => 'success',
+            'message' => "$created_here and in Canvas, and the two are matched. Students you add to it in Canvas are placed in it in ADAPT."];
+    }
 
     public function update(StoreSection $request, Section $section)
     {
@@ -229,14 +268,36 @@ class SectionController extends Controller
         $original_name = $section->name;
         $data = $request->validated();
         try {
+            $name_changed = $original_name !== $data['name'];
+            //with the Canvas sync on, a matched section's name comes from Canvas (CanvasRosterSync::namesFromCanvas)
+            $canvas_owned = $name_changed && $section->lms_section_id && CanvasRosterLock::syncOn($section->course);
+            if ($canvas_owned) {
+                if (CanvasSectionWrite::status($section->course) !== CanvasSectionWrite::ALLOWED) {
+                    $response['message'] = self::CANVAS_NAME_MESSAGE;
+                    return $response;
+                }
+                try {
+                    $renamed = (new CanvasSectionWrite())->rename($section, $data['name']);
+                } catch (Exception $e) {
+                    (new Handler(app()))->report($e);
+                    $renamed = ['type' => 'error', 'message' => "ADAPT couldn't reach Canvas."];
+                }
+                if ($renamed['type'] !== 'success') {
+                    //renamed only in ADAPT, the next sync would just change it back
+                    $response['message'] = "<strong>$original_name</strong> wasn't renamed: {$renamed['message']} Please try again, or rename it in Canvas (Canvas course Settings, then Sections).";
+                    return $response;
+                }
+            }
             $section->name = $data['name'];
             $section->crn = $data['crn'];
             $section->save();
-            $name_changed = $original_name !== $data['name'];
             $response['type'] = $name_changed ? 'success' : 'info';
             $response['message'] = $name_changed
                 ? "The section <strong>$original_name</strong> has been changed to <strong>{$data['name']}</strong>."
                 : "The new section name is the same as the old section name and has not been updated.";
+            if ($canvas_owned) {
+                $response['message'] .= ' It has been renamed in Canvas too.';
+            }
         } catch (Exception $e) {
 
             $h = new Handler(app());

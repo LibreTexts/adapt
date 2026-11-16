@@ -208,6 +208,7 @@
         <PageTitle :title="assessmentType === 'learning tree' ? 'Trees' : 'Questions'"
                    :assessment-type="assessmentType"
         />
+        <CanvasPendingNotice v-if="assignmentId" :assignment-id="+assignmentId"/>
         <AssessmentTypeWarnings :assessment-type="assessmentType"
                                 :open-ended-questions-in-real-time="openEndedQuestionsInRealTime"
                                 :learning-tree-questions-in-non-learning-tree="learningTreeQuestionsInNonLearningTree"
@@ -644,6 +645,7 @@
   </div>
 </template>
 <script>
+import CanvasPendingNotice from '~/components/CanvasPendingNotice.vue'
 import axios from 'axios'
 import Loading from 'vue-loading-overlay'
 import 'vue-loading-overlay/dist/vue-loading.css'
@@ -689,6 +691,7 @@ import { isQtiOrForgeWithQtiAnswerSolution } from '../../../helpers/Questions'
 export default {
   middleware: 'auth',
   components: {
+    CanvasPendingNotice,
     AlgorithmicIcon,
     AllFormErrors,
     LearningTreeProperties,

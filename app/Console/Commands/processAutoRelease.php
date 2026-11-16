@@ -5,6 +5,8 @@ namespace App\Console\Commands;
 use App\Assignment;
 use App\AutoRelease;
 use App\Exceptions\Handler;
+use App\Jobs\ProcessCanvasAssignmentSync;
+use App\Jobs\ProcessCanvasRubricPassback;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Console\Command;
@@ -106,6 +108,13 @@ class processAutoRelease extends Command
                     }
                     if ($data) {
                         $assignment->update($data);
+                        //shown and scores released go to Canvas (published; grades shown to students)
+                        if (isset($data['shown']) || isset($data['show_scores'])) {
+                            ProcessCanvasAssignmentSync::dispatchIfSyncable($assignment->course_id, [$assignment->id]);
+                        }
+                        if (isset($data['show_scores'])) {
+                            ProcessCanvasRubricPassback::dispatchIfSyncable($assignment->id);
+                        }
                     }
                 } catch (Exception $e) {
                     echo $e->getMessage();

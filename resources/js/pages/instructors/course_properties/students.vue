@@ -520,10 +520,19 @@
       id="modal-unenroll-student"
       ref="modal"
       title="Unenroll Student"
-
       size="lg"
+      no-close-on-backdrop
+      no-close-on-esc
+      hide-header-close
     >
-      <b-form ref="form">
+      <b-alert v-if="unenrollRefusal" show variant="info">
+        {{ unenrollRefusal }}
+      </b-alert>
+      <b-alert v-if="canvasRoster.sync_on && !unenrollRefusal" show variant="info">
+        This course's roster comes from Canvas. If {{ studentToUnenroll.name }} is still in the Canvas course,
+        remove them in Canvas first: the sync will then ask you whether to unenroll them here.
+      </b-alert>
+      <b-form v-if="!unenrollRefusal" ref="form">
         <b-alert show variant="danger">
           <span class="font-weight-bold">Warning! All of this student's submissions will be permanently removed.</span>
         </b-alert>
@@ -562,6 +571,7 @@
           Cancel
         </b-button>
         <b-button
+          v-if="!unenrollRefusal"
           variant="danger"
           size="sm"
           class="float-right"
@@ -576,7 +586,24 @@
       id="modal-move-student"
       ref="modal"
       title="Move Student To New Section"
+      no-close-on-backdrop
+      no-close-on-esc
+      hide-header-close
     >
+      <div v-if="moveMustBeInCanvas">
+        <p>
+          {{ studentToMove.name }} is in <strong>{{ studentToMove.section }}</strong>.
+        </p>
+        <b-alert show variant="info">
+          This course's sections come from Canvas, so a move made here would be undone by the next sync.
+          To move {{ studentToMove.name }}, move them to the new section in Canvas: ADAPT follows within a few
+          hours, or right away when you click <strong>Sync now</strong> on the Assignments page.
+          <span v-if="studentMatchedSection">
+            Moves here are only possible between sections that aren't matched to a Canvas section.
+          </span>
+        </b-alert>
+      </div>
+      <div v-else>
       <b-alert show variant="info">
         <span class="font-weight-bold">The student's  submissions from the originating section will be removed
           if the associated assignment doesn't exist in the new section.</span>
@@ -584,6 +611,10 @@
       <p>
         <span>{{ studentToMove.name }} is currently enrolled in {{ studentToMove.section }}.</span>
       </p>
+      <b-alert v-if="canvasRoster.sync_on" show variant="secondary">
+        Only sections that aren't matched to a Canvas section are listed: students in matched sections are moved in
+        Canvas.
+      </b-alert>
       <RequiredText :plural="false"/>
       <b-form ref="form">
         <b-form-group
@@ -608,6 +639,7 @@
           </div>
         </b-form-group>
       </b-form>
+      </div>
       <template #modal-footer>
         <span v-if="processingMoveStudent">
           <b-spinner small type="grow"/>
@@ -618,9 +650,10 @@
           class="float-right"
           @click="cancelMoveStudent"
         >
-          Cancel
+          {{ moveMustBeInCanvas ? 'Close' : 'Cancel' }}
         </b-button>
         <b-button
+          v-if="!moveMustBeInCanvas"
           variant="primary"
           size="sm"
           class="float-right"
@@ -642,7 +675,20 @@
                background="#FFFFFF"
       />
       <div v-if="!isLoading && user.role === 2">
-        <WhitelistedDomains :course-id="courseId"/>
+        <WhitelistedDomains v-if="!canvasRoster.sync_on" :course-id="courseId"/>
+        <b-alert v-if="canvasRoster.sync_on" show variant="info">
+          This course's roster comes from Canvas: students are added and placed in their sections by the Canvas sync<span
+          v-if="canvasRoster.preregister">, including students who haven't opened ADAPT yet (marked "Not started yet")</span>.
+          To move a student between sections that are matched to Canvas sections, or to remove a student who is still
+          in the Canvas course, make the change in Canvas and ADAPT follows.
+          <div class="mt-2">
+            <b-button size="sm" variant="primary" :disabled="syncingRoster" @click="syncRosterNow">
+              <b-spinner v-if="syncingRoster" small/>
+              <span v-else>Sync now</span>
+            </b-button>
+            <span class="small ml-2">Checks Canvas for roster changes now; this list updates on its own when it's done.</span>
+          </div>
+        </b-alert>
         <b-card header="default" header-html="<h2 class=&quot;h7&quot;>Students</h2>">
           <b-card-text>
             <b-container class="pb-3">
@@ -720,6 +766,13 @@
                   <template v-slot:cell(name)="data">
                     <span v-show="data.item.status === 'enrolled'">
                       <a href="#" @click="loginAsStudentInCourse(data.item.id)">{{ data.item.name }}</a>
+                      <b-badge v-if="canvasRoster.not_started_user_ids.includes(data.item.id)"
+                               v-b-tooltip="{ title: 'Added from the Canvas roster. They haven\'t opened ADAPT from Canvas yet; their scores still go to Canvas.', delay: '300' }"
+                               variant="secondary"
+                               class="ml-1"
+                      >
+                        Not started yet
+                      </b-badge>
                     </span>
                     <span v-show="data.item.status === 'invited'">
                       {{
@@ -792,6 +845,7 @@
                       </a>
                     </span>
                     <span v-if="data.item.status === 'enrolled'">
+                      <template v-if="canMove(data.item)">
                       <b-tooltip :target="getTooltipTarget('moveStudent',data.item.id)"
                                  delay="500"
                                  triggers="hover focus"
@@ -808,6 +862,8 @@
                                 :aria-label="`Move ${data.item.name} to a different section`"
                         />
                       </a>
+                      </template>
+                      <template v-if="canUnenroll(data.item)">
                       <b-tooltip :target="getTooltipTarget('unEnrollStudent',data.item.id)"
                                  delay="500"
                                  triggers="hover focus"
@@ -820,6 +876,7 @@
                       >
                         <b-icon icon="trash" class="text-muted" :aria-label="`Unenroll ${data.item.name}`"/>
                       </a>
+                      </template>
                     </span>
                   </template>
                 </b-table>
@@ -918,6 +975,11 @@ export default {
     course: {},
     allFormErrors: [],
     processingMoveStudent: false,
+    canvasRoster: { sync_on: false, matched_section_ids: [], preregister: false, not_started_user_ids: [], unenrollable_user_ids: [] },
+    unenrollRefusal: '',
+    syncingRoster: false,
+    moveMustBeInCanvas: false,
+    studentMatchedSection: false,
     copyIcon: faCopy,
     studentToUnenroll: {},
     studentEmailForm: new Form({
@@ -1284,6 +1346,8 @@ export default {
       this.$bvModal.show('modal-update-student-email')
     },
     initUnenrollStudent (student) {
+      this.unenrollRefusal = ''
+      this.unenrollStudentForm.confirmation = ''
       this.studentToUnenroll = student
       console.log(student)
       this.studentId = student.id
@@ -1315,6 +1379,12 @@ export default {
     async submitUnenrollStudent () {
       try {
         const { data } = await this.unenrollStudentForm.delete(`/api/enrollments/${this.sectionId}/${this.studentId}`)
+        if (data.type === 'error' && this.canvasRoster.sync_on) {
+          //shown in the popup, which stays open until they close it
+          this.unenrollRefusal = data.message
+          this.unenrollStudentForm.confirmation = ''
+          return
+        }
         this.$noty[data.type](data.message)
         if (data.type === 'success') {
           await this.getEnrolledAndInvitedStudents()
@@ -1357,17 +1427,49 @@ export default {
         }
       }
     },
+    // the whole course, roster included (as "Sync now" on the assignments page)
+    async syncRosterNow () {
+      this.syncingRoster = true
+      try {
+        const { data } = await axios.post(`/api/canvas-sync/courses/${this.courseId}/sync-now`)
+        this.$noty[data.type](data.message)
+        if (data.type !== 'error') {
+          // the sync runs in the background: refresh the list once it has had time to finish
+          setTimeout(() => this.getEnrolledAndInvitedStudents(), 8000)
+          setTimeout(() => this.getEnrolledAndInvitedStudents(), 30000)
+        }
+      } catch (error) {
+        this.$noty.error(error.message)
+      }
+      this.syncingRoster = false
+    },
+    // with the Canvas sync on, students in sections matched to Canvas are moved in Canvas (CanvasRosterLock)
+    canMove (student) {
+      if (!this.canvasRoster.sync_on) {
+        return this.sectionOptions.length > 1
+      }
+      const matched = this.canvasRoster.matched_section_ids
+      return !matched.includes(student.section_id) &&
+        this.sectionOptions.some(section => section.value !== student.section_id && !matched.includes(section.value))
+    },
+    // and only students ADAPT knows aren't in the Canvas course can be unenrolled here
+    canUnenroll (student) {
+      return !this.canvasRoster.sync_on || this.canvasRoster.unenrollable_user_ids.includes(student.id)
+    },
     initMoveStudent (student) {
       this.moveStudentForm.section_id = 0
       this.studentToMove = student
       this.studentId = student.id
       this.studentSectionOptions = [{ text: 'Please choose a section', value: 0 }]
+      const matched = this.canvasRoster.sync_on ? this.canvasRoster.matched_section_ids : []
+      this.studentMatchedSection = matched.includes(student.section_id)
       for (let i = 0; i < this.sectionOptions.length; i++) {
         let section = this.sectionOptions[i]
-        if (section.value !== student.section_id) {
+        if (section.value !== student.section_id && !matched.includes(section.value)) {
           this.studentSectionOptions.push(section)
         }
       }
+      this.moveMustBeInCanvas = this.studentMatchedSection || (this.canvasRoster.sync_on && this.studentSectionOptions.length === 1)
       this.$bvModal.show('modal-move-student')
     },
     async getCourseInfo () {
@@ -1422,6 +1524,7 @@ export default {
           this.enrollments.push(pendingCourseInvitation)
         }
         this.sectionOptions = data.sections
+        this.canvasRoster = data.canvas_roster || { sync_on: false, matched_section_ids: [], preregister: false, not_started_user_ids: [], unenrollable_user_ids: [] }
         if (this.enrollments.length) {
           this.enrollments.sort((a, b) => {
             if (a.name.toLowerCase() < b.name.toLowerCase()) return -1
@@ -1440,8 +1543,11 @@ export default {
           {
             key: 'section',
             label: 'Section'
-          },
-          'actions']
+          }]
+        // no Actions column when no row has an action (e.g. every student is moved and removed in Canvas)
+        if (this.enrollments.some(item => item.status === 'invited' || this.canMove(item) || this.canUnenroll(item))) {
+          this.fields.push('actions')
+        }
       } catch (error) {
         this.$noty.error(error.message)
       }

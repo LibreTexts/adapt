@@ -46,6 +46,7 @@ class LTI_Service_Connector
                 case('https://canvas.instructure.com'):
                 case('https://canvas.test.instructure.com'):
                 case('https://canvas.libretexts.org'):
+                case('https://staging-canvas.libretexts.org'):
                     $aud = $this->registration->get_auth_token_url();
                     break;
                 case('https://dev-canvas.libretexts.org'):

@@ -79,6 +79,12 @@
                        class="mr-3 mb-2 lms-select"
                        aria-label="Filter by LMS"
         />
+        <b-form-select v-model="syncFilter"
+                       size="sm"
+                       :options="syncOptions"
+                       class="mr-3 mb-2 lms-select"
+                       aria-label="Filter by Canvas sync permissions"
+        />
         <b-button-group size="sm" class="mb-2">
           <b-button v-for="option in filterOptions"
                     :key="option.value"
@@ -107,6 +113,11 @@
                 </div>
               </div>
               <b-badge :variant="statusVariant(school.status)">{{ statusLabel(school.status) }}</b-badge>
+            </div>
+            <div v-if="school.canvas_sync" class="mt-2">
+              <b-badge :variant="syncVariant(school.canvas_sync)" :title="syncTitle(school.canvas_sync)">
+                Canvas sync: {{ syncLabel(school.canvas_sync) }}
+              </b-badge>
             </div>
             <div class="d-flex justify-content-between small mt-2">
               <span>{{ school.response_ms !== null ? `${school.response_ms} ms` : '—' }}</span>
@@ -175,6 +186,106 @@
           </b-col>
         </b-row>
 
+        <div v-if="selected.canvas_sync" class="sync-section border rounded p-3 mb-3">
+          <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+            <h6 class="mb-0">
+              Canvas permissions
+              <b-badge class="ml-2" :variant="syncVariant(selected.canvas_sync)">{{ syncLabel(selected.canvas_sync) }}</b-badge>
+            </h6>
+            <div>
+            <b-button v-b-tooltip="{ title: 'Asks their Canvas which scopes the key allows. Nobody signs in and nothing is granted. Runs hourly on its own.', delay: '300' }"
+                      size="sm"
+                      variant="outline-primary"
+                      class="mr-1"
+                      :disabled="checkingScopes"
+                      @click="checkScopes(selected)"
+            >
+              <b-spinner v-if="checkingScopes" small/>
+              <span v-else>Check now</span>
+            </b-button>
+            <b-button v-if="(!selected.canvas_sync.ready || selected.canvas_sync.includes_blocked_at) && selected.canvas_sync.admin_email"
+                      v-b-tooltip="selected.status !== 'up' ? { title: 'Only sent when their Canvas is up.', delay: '300' } : null"
+                      size="sm"
+                      variant="info"
+                      :disabled="emailingAdmin || selected.status !== 'up'"
+                      @click="emailSyncAdmin(selected)"
+            >
+              <b-spinner v-if="emailingAdmin" small/>
+              <span v-else>{{ selected.canvas_sync.admin_emailed_at ? 'Email the admin again' : 'Email the admin' }}</span>
+            </b-button>
+            </div>
+          </div>
+          <div class="small text-muted mb-2">
+            Admin: {{ selected.canvas_sync.admin_email || 'none on file' }}
+            &middot; API key ID: {{ selected.canvas_sync.api_key_id || '—' }}
+            &middot; Campus id: {{ selected.canvas_sync.campus_id || '—' }}
+            &middot; Admin emailed: {{ selected.canvas_sync.admin_emailed_at ? formatTime(selected.canvas_sync.admin_emailed_at) : 'never' }}
+            <span v-if="selected.canvas_sync.refused_at">
+              &middot; Canvas refused: {{ formatTime(selected.canvas_sync.refused_at) }}
+            </span>
+            &middot; Scopes checked: {{ selected.canvas_sync.scopes_checked_at ? formatTime(selected.canvas_sync.scopes_checked_at) : 'never' }}
+          </div>
+          <p v-if="selected.canvas_sync.scopes_check_note" class="small text-muted mb-2">
+            The last scope check couldn't tell: {{ selected.canvas_sync.scopes_check_note }}
+          </p>
+          <p v-if="selected.canvas_sync.includes_blocked_at" class="small text-danger mb-2">
+            <strong>"Allow Include Parameters" is off on this key.</strong> A sync on
+            {{ formatTime(selected.canvas_sync.includes_blocked_at) }} found Canvas leaving out the section and student
+            details ADAPT asks for, so the sync is paused for this school's courses. The admin needs to tick
+            "Allow Include Parameters" (next to the key's Enforce Scopes toggle); the admin email explains it.
+          </p>
+          <p v-else class="small text-muted mb-2">
+            If the key has Enforce Scopes on, it also needs "Allow Include Parameters" ticked. Canvas doesn't report
+            this setting, so it only shows here once a sync finds it off.
+          </p>
+          <div class="d-flex justify-content-between align-items-start mb-2">
+            <div>
+              <p class="small mb-0">{{ permissionsSummary(selected.canvas_sync) }}</p>
+              <p v-if="selected.canvas_sync.optional_scopes"
+                 :class="selected.canvas_sync.sections_scopes === true ? 'small text-muted mb-0' : 'small mb-0'"
+              >
+                {{ sectionsSummary(selected.canvas_sync) }}
+              </p>
+            </div>
+            <b-button v-if="!selected.canvas_sync.ready"
+                      size="sm"
+                      variant="outline-primary"
+                      class="ml-2 flex-shrink-0"
+                      title="One per line, to paste into a reply to the admin"
+                      @click="copySyncScopes(selected.canvas_sync)"
+            >
+              Copy scopes
+            </b-button>
+          </div>
+          <div class="permission-table">
+            <table class="table table-sm small mb-0">
+              <thead>
+                <tr>
+                  <th scope="col">Permission</th>
+                  <th scope="col">Canvas endpoint</th>
+                  <th scope="col" class="text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template v-for="group in permissionGroups(selected.canvas_sync)">
+                  <tr :key="`category-${group.category}`" class="table-active">
+                    <th colspan="3" scope="colgroup">{{ group.category }}</th>
+                  </tr>
+                <tr v-for="row in group.rows" :key="row.scope">
+                  <td>
+                    {{ row.label }}
+                    <span v-if="row.optional" class="text-muted">(optional: creating sections)</span>
+                    <span v-else-if="!row.forSync" class="text-muted">(linking and grades)</span>
+                  </td>
+                  <td><code class="endpoint">{{ row.endpoint }}</code></td>
+                  <td class="text-right"><b-badge :variant="row.variant">{{ row.status }}</b-badge></td>
+                </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <h6>Response time, last {{ retentionHours }} hours</h6>
         <div v-if="historyLoading" class="text-center p-3"><b-spinner small/></div>
         <div v-else-if="history.length">
@@ -215,6 +326,7 @@
 
 <script>
 import axios from 'axios'
+import { copyText } from '~/helpers/CopyText'
 
 const STATUS_LABELS = { up: 'Up', down: 'Down', auth_error: 'Auth error' }
 const STATUS_VARIANTS = { up: 'success', down: 'danger', auth_error: 'warning' }
@@ -234,6 +346,9 @@ export default {
     summary: { total: 0, up: 0, down: 0, auth_error: 0, avg_response_ms: null },
     search: '',
     lmsFilter: 'all',
+    syncFilter: 'all',
+    emailingAdmin: false,
+    checkingScopes: false,
     filter: 'all',
     selected: null,
     history: [],
@@ -271,8 +386,22 @@ export default {
         text: `${this.lmsLabel(lms)} (${this.schools.filter(school => school.lms === lms).length})`
       })))
     },
+    syncOptions () {
+      const canvasSchools = this.schools.filter(school => school.canvas_sync)
+      const count = state => canvasSchools.filter(school => this.syncState(school.canvas_sync) === state).length
+      return [
+        { value: 'all', text: 'Canvas sync: any' },
+        { value: 'ready', text: `Sync ready (${count('ready')})` },
+        { value: 'emailed', text: `Admin emailed (${count('emailed')})` },
+        { value: 'refused', text: `Canvas refused (${count('refused')})` },
+        { value: 'not_set_up', text: `Not set up (${count('not_set_up')})` }
+      ]
+    },
     schoolsForLms () {
-      return this.lmsFilter === 'all' ? this.schools : this.schools.filter(school => school.lms === this.lmsFilter)
+      const byLms = this.lmsFilter === 'all' ? this.schools : this.schools.filter(school => school.lms === this.lmsFilter)
+      return this.syncFilter === 'all'
+        ? byLms
+        : byLms.filter(school => school.canvas_sync && this.syncState(school.canvas_sync) === this.syncFilter)
     },
     filterOptions () {
       const count = status => this.schoolsForLms.filter(school => school.status === status).length
@@ -322,6 +451,169 @@ export default {
     clearInterval(this.refreshTimer)
   },
   methods: {
+    // a Canvas school's sync permissions: ready (admin confirmed or an instructor's grant worked), refused by
+    // Canvas, admin emailed and waiting, or not set up
+    syncState (sync) {
+      if (sync.ready) {
+        return 'ready'
+      }
+      if (sync.refused_at) {
+        return 'refused'
+      }
+      return sync.admin_emailed_at ? 'emailed' : 'not_set_up'
+    },
+    syncLabel (sync) {
+      if (sync.ready && sync.includes_blocked_at) {
+        return 'ready, includes blocked'
+      }
+      const state = this.syncState(sync)
+      if (state === 'refused' && sync.admin_emailed_at) {
+        return 'refused, admin emailed'
+      }
+      return { ready: 'ready', refused: 'refused', emailed: 'admin emailed', not_set_up: 'not set up' }[state]
+    },
+    // one row per sync permission: allowed, missing (Canvas named it when it refused), or not known yet
+    permissionRows (sync) {
+      const missing = sync.missing_scopes || []
+      return sync.required_scopes.map(({ scope, label, category, sync: forSync }) => {
+        let status = 'Not checked'
+        let variant = 'secondary'
+        if (sync.ready || (sync.missing_scopes && !missing.includes(scope))) {
+          // Canvas names everything it refuses, so anything it didn't name is allowed
+          status = 'Allowed'
+          variant = 'success'
+        } else if (missing.includes(scope)) {
+          status = 'Missing'
+          variant = 'danger'
+        }
+        return { scope, label, category, forSync, endpoint: scope.replace(/^url:/, '').replace('|', ' '), status, variant }
+      }).concat((sync.optional_scopes || []).map(({ scope, label, category }) => {
+        const known = sync.sections_scopes !== null && sync.sections_scopes !== undefined
+        return {
+          scope,
+          label,
+          category,
+          forSync: true,
+          optional: true,
+          endpoint: scope.replace(/^url:/, '').replace('|', ' '),
+          status: known ? (sync.sections_scopes ? 'Allowed' : 'Not allowed') : 'Not checked',
+          variant: known && sync.sections_scopes ? 'success' : 'secondary'
+        }
+      }))
+    },
+    // the optional permissions for creating and renaming Canvas sections (CanvasSectionWrite)
+    sectionsSummary (sync) {
+      if (sync.sections_scopes === true) {
+        return 'The 2 optional permissions are enabled too: instructors can also create and rename Canvas sections from ADAPT.'
+      }
+      if (sync.sections_scopes === false) {
+        return "The 2 optional permissions are not enabled, so ADAPT can't create or rename sections in Canvas: instructors create sections in Canvas, then match them in ADAPT. Nothing else is affected, and the hourly check notices if the admin enables them later."
+      }
+      return "The 2 optional permissions (creating and renaming Canvas sections from ADAPT) haven't been checked yet: use Check now."
+    },
+    // grouped as Canvas lists them on a developer key (alphabetical categories)
+    permissionGroups (sync) {
+      const groups = {}
+      for (const row of this.permissionRows(sync)) {
+        (groups[row.category] = groups[row.category] || []).push(row)
+      }
+      return Object.keys(groups).sort().map(category => ({ category, rows: groups[category] }))
+    },
+    async copySyncScopes (sync) {
+      try {
+        await copyText(this.copySyncScopesText(sync))
+        this.$noty.info('The scopes are copied, one per line.')
+      } catch (error) {
+        this.$noty.error(`We were not able to copy the scopes: ${error.message}`)
+      }
+    },
+    permissionsSummary (sync) {
+      const total = sync.required_scopes.length
+      if (sync.ready && sync.scopes_check_note) {
+        // the last check was refused or couldn't finish, so "ready" is from an earlier check
+        return `The last check didn't confirm all ${total} required permissions (see the note above), so this school may not be ready any more. Click Check now.`
+      }
+      if (sync.ready) {
+        return `All ${total} required permissions are enabled: linking, grades and the two-way sync all work.`
+      }
+      if (sync.missing_scopes) {
+        const missing = this.permissionRows(sync).filter(row => row.status === 'Missing')
+        const usual = missing.filter(row => !row.forSync).length
+        const syncOnly = missing.length - usual
+        if (!missing.length) {
+          return "Canvas's last refusal didn't name any permission ADAPT asks for now."
+        }
+        const parts = []
+        if (usual) {
+          parts.push(`${usual} of ADAPT's usual linking and grades permissions (so instructors can't connect to Canvas at all)`)
+        }
+        if (syncOnly) {
+          parts.push(`${syncOnly} of the sync's permissions`)
+        }
+        return `Missing from the school's API key: ${parts.join(' and ')}.`
+      }
+      return sync.refused_at
+        ? `Canvas refused, but didn't say which permissions were missing; they'll be marked the next time it refuses. ADAPT asks for these ${total}.`
+        : `Which permissions are missing isn't known until the next scope check (hourly, or Check now). ADAPT asks for these ${total}.`
+    },
+    copySyncScopesText (sync) {
+      return sync.required_scopes.map(scope => scope.scope).join('\n')
+    },
+    // asks the school's Canvas which scopes its key allows (App\Services\Canvas\CanvasScopeProbe)
+    async checkScopes (school) {
+      this.checkingScopes = true
+      try {
+        const { data } = await axios.post(`/api/lms-status/${school.id}/check-canvas-scopes`)
+        this.$noty[data.type](data.message)
+        await this.loadStatus(undefined, true)
+        this.selected = this.schools.find(updated => updated.id === school.id) || this.selected
+      } catch (error) {
+        this.$noty.error(error.message)
+      }
+      this.checkingScopes = false
+    },
+    async emailSyncAdmin (school, force = false) {
+      this.emailingAdmin = true
+      try {
+        const { data } = await axios.post(`/api/lms-status/${school.id}/email-canvas-sync-admin`, { force })
+        if (data.skipped && !force) {
+          this.emailingAdmin = false
+          const again = await this.$bvModal.msgBoxConfirm(`${data.message} Send it again?`, {
+            title: 'Email the admin again?',
+            size: 'sm',
+            buttonSize: 'sm',
+            okTitle: 'Send again',
+            cancelTitle: 'Cancel',
+            centered: true
+          })
+          if (again) {
+            await this.emailSyncAdmin(school, true)
+          }
+          return
+        }
+        this.$noty[data.type](data.message)
+        if (data.admin_emailed_at) {
+          school.canvas_sync.admin_emailed_at = data.admin_emailed_at
+        }
+      } catch (error) {
+        this.$noty.error(error.message)
+      }
+      this.emailingAdmin = false
+    },
+    syncVariant (sync) {
+      if (sync.ready && sync.includes_blocked_at) {
+        return 'danger'
+      }
+      return { ready: 'success', refused: 'danger', emailed: 'warning', not_set_up: 'secondary' }[this.syncState(sync)]
+    },
+    syncTitle (sync) {
+      return {
+        ready: "The admin has enabled ADAPT's sync permissions; instructors can turn the sync on.",
+        refused: "Canvas refused some of ADAPT's sync permissions (in a scope check, or when an instructor tried to turn the sync on): the school's API key doesn't allow them yet.",
+        emailed: 'The admin has been emailed and has not confirmed yet.',
+        not_set_up: 'The admin has not been asked yet.'
+      }[this.syncState(sync)]
+    },
     async loadStatus (at, quiet = false) {
       if (!quiet) {
         this.isLoading = true
@@ -531,5 +823,18 @@ export default {
   width: 100%;
   height: 160px;
   display: block;
+}
+.permission-table {
+  max-height: 260px;
+  overflow-y: auto;
+}
+.permission-table thead th {
+  position: sticky;
+  top: 0;
+  background: #fff;
+}
+.permission-table .endpoint {
+  font-size: 85%;
+  word-break: break-all;
 }
 </style>

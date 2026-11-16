@@ -28,6 +28,10 @@ return [
     |
     */
 
+    //the Canvas two-way sync's whole-course syncs (App\Jobs\ProcessCanvasAssignmentSync); give it its own worker in
+    //production so a slow Canvas can't hold up grade passback and email: queue:work --queue=canvas-sync
+    'canvas_sync_queue' => env('CANVAS_SYNC_QUEUE', 'default'),
+
     'connections' => [
 
         'sync' => [

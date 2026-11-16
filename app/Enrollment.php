@@ -186,4 +186,71 @@ class Enrollment extends Model
                 'courses.lms_only_entry')
             ->get();
     }
+
+    /**
+     * Moves a student to another section of the course: their section's timings are swapped for the new
+     * section's (the Students page's "Move", and the Canvas sync's section membership).  Call inside a transaction.
+     *
+     * @param int $course_id
+     * @param int $user_id
+     * @param int $new_section_id
+     * @return void
+     * @throws Exception
+     */
+    public function moveToSection(int $course_id, int $user_id, int $new_section_id): void
+    {
+        $current_section_id = $this->where('course_id', $course_id)
+            ->where('user_id', $user_id)
+            ->first()
+            ->section_id;
+        $current_section_fake_student_id = $this->fakeStudent($current_section_id);
+
+        $new_section_fake_student_id = $this->fakeStudent($new_section_id);
+        $current_assignments_info = User::find($current_section_fake_student_id)
+            ->assignmentsAndAssignToTimingsByCourse($course_id);
+
+        $assign_to_timings_to_remove_ids = [];
+        foreach ($current_assignments_info as $value) {
+            $assign_to_timings_to_remove_ids[] = $value['assign_to_timing_id'];
+        }
+
+        $new_assignments_info = User::find($new_section_fake_student_id)
+            ->assignmentsAndAssignToTimingsByCourse($course_id);
+
+        $new_assign_to_timing_ids = [];
+        foreach ($new_assignments_info as $value) {
+            $new_assign_to_timing_ids[] = $value['assign_to_timing_id'];
+        }
+
+        AssignToUser::where('user_id', $user_id)->whereIn('assign_to_timing_id', $assign_to_timings_to_remove_ids)->delete();
+        $this->where('course_id', $course_id)
+            ->where('user_id', $user_id)
+            ->update(['section_id' => $new_section_id]);
+
+        ///clean up database call
+        foreach ($new_assign_to_timing_ids as $assign_to_timing_id) {
+            $section_assign_to_groups = AssignToGroup::where('assign_to_timing_id', $assign_to_timing_id)
+                ->where('group', 'section')->get();
+            $assigned_user_to_new_assign_to_group = false;
+            foreach ($section_assign_to_groups as $section_assign_to_group) {
+                if (!$assigned_user_to_new_assign_to_group && (int)$section_assign_to_group->group_id === (int)$new_section_id) {
+                    $assignToUser = new AssignToUser();
+                    $assignToUser->user_id = $user_id;
+                    $assignToUser->assign_to_timing_id = $assign_to_timing_id;
+                    $assignToUser->save();
+                    $assigned_user_to_new_assign_to_group = true;
+                }
+            }
+            if (!$assigned_user_to_new_assign_to_group) {
+                $course_assign_to_group = AssignToGroup::where('assign_to_timing_id', $assign_to_timing_id)
+                    ->where('group', 'course')->first();
+                if ($course_assign_to_group) {
+                    $assignToUser = new AssignToUser();
+                    $assignToUser->user_id = $user_id;
+                    $assignToUser->assign_to_timing_id = $assign_to_timing_id;
+                    $assignToUser->save();
+                }
+            }
+        }
+    }
 }

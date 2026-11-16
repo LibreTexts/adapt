@@ -60,7 +60,8 @@ class passbackManualPendingScores extends Command
                     $scores_by_user_id[$score->user_id] = $score->score;
                 }
 
-                $lti_launches = LtiLaunch::where('assignment_id', $passback_by_assignment->assignment_id)->get();
+                //real launches, and stand-ins for students added from the Canvas roster who haven't opened it yet
+                $lti_launches = array_values(\App\Assignment::find($passback_by_assignment->assignment_id)->ltiLaunchesByUserId());
                 echo count($lti_launches) . " launches";
                 foreach ($lti_launches as $lti_launch) {
                     if (isset($scores_by_user_id[$lti_launch->user_id])) {
@@ -68,6 +69,10 @@ class passbackManualPendingScores extends Command
                             $ltiGradePassback->passBackByUserIdAndAssignmentId($scores_by_user_id[$lti_launch->user_id], $lti_launch);
                         } else {
                             echo $scores_by_user_id[$lti_launch->user_id] . ' ';
+                            if ($lti_launch->launch_id === \App\Services\Canvas\CanvasPreregistration::LAUNCH_ID) {
+                                echo "user {$lti_launch->user_id} (no launch yet)\r\n";
+                                continue;
+                            }
                             $launch = LTI\LTI_Message_Launch::from_cache($lti_launch->launch_id, new LTIDatabase());
                             echo $launch->get_launch_data()['given_name'] . ' ' . $launch->get_launch_data()['family_name'] . ' ' . $launch->get_launch_data()['email'] . "\r\n";
                         }

@@ -618,6 +618,26 @@
                   are
                   added/removed in the Alpha course will be directly reflected in this course.
                 </b-tooltip>
+                <span v-if="parseInt(course.lms) === 1 || course.lms_course_id"
+                      :id="getTooltipTarget('canvasLinked',course.id)"
+                      tabindex="0"
+                      :aria-label="course.lms_course_id ? `${course.name} is linked to the Canvas course ${course.lms_course_name || ''}` : `${course.name} isn't linked to an LMS course yet`"
+                ><font-awesome-icon :icon="linkIcon" :class="course.lms_course_id ? 'text-success' : 'dark-red'" /> </span>
+                <b-tooltip v-if="parseInt(course.lms) === 1 || course.lms_course_id"
+                           :target="getTooltipTarget('canvasLinked',course.id)"
+                           triggers="hover focus"
+                           delay="500"
+                >
+                  <span v-if="course.lms_course_id">
+                    This course is linked to the Canvas course
+                    <strong v-if="course.lms_course_name">{{ course.lms_course_name }}</strong><span v-else>(name not known yet: open the course's properties to look it up)</span>.
+                    <span v-if="parseInt(course.lms_sync_enabled) === 1">The Canvas sync is on.</span>
+                    <span v-else>The Canvas sync is off.</span>
+                  </span>
+                  <span v-else>
+                    This course is set up for your LMS, but it isn't linked to a course there yet.
+                  </span>
+                </b-tooltip>
                 <a :href="`/instructors/courses/${course.id}/assignments`">{{ course.name }}</a>
               </div>
             </th>
@@ -749,7 +769,7 @@ import ImportAsBetaText from '~/components/ImportAsBetaText'
 import AllFormErrors from '~/components/AllFormErrors'
 import draggable from 'vuedraggable'
 import { faCopy } from '@fortawesome/free-regular-svg-icons'
-import { faUsers } from '@fortawesome/free-solid-svg-icons'
+import { faUsers, faLink } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { isMobile } from '~/helpers/mobileCheck'
 import ImportingCourseModal from '~/components/ImportingCourseModal.vue'
@@ -776,6 +796,7 @@ export default {
   data: () => ({
     openEndedQuestionsInRealTimeAssignmentExist: false,
     coInstructorIcon: faUsers,
+    linkIcon: faLink,
     discussItQuestionsExist: false,
     clickerQuestionsExist: false,
     importType: '',

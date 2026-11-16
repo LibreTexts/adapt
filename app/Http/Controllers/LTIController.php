@@ -2,14 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Course;
 use App\Enrollment;
 use App\Exceptions\Handler;
 use App\LtiGradePassback;
+use App\LmsAPI;
 use App\LtiLaunch;
+use App\LtiNamesAndRolesUrl;
 use App\LtiRegistration;
 use App\LtiToken;
 use App\OIDC;
 use App\Section;
+use App\Services\Canvas\CanvasCourseContext;
+use App\Services\LtiLinkCheck;
+use App\Services\Canvas\CanvasRosterSync;
 use App\User;
 use Exception;
 use Illuminate\Contracts\Foundation\Application;
@@ -120,13 +126,33 @@ class LTIController extends Controller
             $response['message'] = "That LMS resource is already linked to another assignment.";
             return $response;
         }
+        //a copied Canvas course or assignment: don't quietly take an ADAPT assignment from another Canvas course
+        $launch_info = LtiLinkCheck::launchInfo(LtiLaunch::where('launch_id', session()->get('lms_launch_id'))->first());
+        $decision = LtiLinkCheck::decide($assignment->course, $assignment, $launch_info);
+        if ($decision['action'] === 'refuse') {
+            $response['type'] = 'link_refused';
+            $response['message'] = $decision['message'];
+            return $response;
+        }
+        if (in_array($decision['action'], ['share', 'move']) && !$request->confirmed) {
+            $response['type'] = 'confirm_needed';
+            $response['action'] = $decision['action'];
+            $response['message'] = $decision['message'];
+            return $response;
+        }
+        $moved = $decision['action'] === 'move';
 
         try {
             DB::beginTransaction();
+            $link = ['lms_resource_link_id' => $lms_resource_link_id,
+                'lms_assignment_name' => session()->get('lms_assignment_name')];
+            if ($moved && $assignment->lms_assignment_id && $launch_info['canvas_assignment_id']) {
+                //moved on purpose (same Canvas course): it now belongs to this Canvas assignment
+                $link['lms_assignment_id'] = $launch_info['canvas_assignment_id'];
+            }
             DB::table('assignments')
                 ->where('id', $assignment->id)
-                ->update(['lms_resource_link_id' => $lms_resource_link_id,
-                    'lms_assignment_name' => session()->get('lms_assignment_name')]);
+                ->update($link);
             DB::table('courses')
                 ->where('id', $assignment->course->id)
                 ->update(['lms_course_name' => session()->get('lms_course_name')]);
@@ -142,6 +168,10 @@ class LTIController extends Controller
             $launch = LtiLaunch::where('launch_id', session()->get('lms_launch_id'))->first();
 
             $launch->update(['assignment_id' => $assignment->id]);
+            if ($decision['action'] !== 'ok') {
+                LtiLinkCheck::record($request->user()->id, $assignment->course->id, $assignment->id, $decision['action'],
+                    $launch_info, $decision['other'], $moved ? "moved from {$assignment->lms_assignment_name}" : '');
+            }
             /*$launch_data = json_decode($launch->jwt_body, true);
             $assignments_and_grades_url = $launch_data["https://purl.imsglobal.org/spec/lti-ags/claim/endpoint"]["lineitem"];
             LtiAssignmentsAndGradesUrl::updateOrCreate(
@@ -165,6 +195,185 @@ class LTIController extends Controller
             $h->report($e);
             $response['message'] = "There was an error linking the assignment to your LMS.  Please try again by refreshing the page or contact us for assistance.";
 
+        }
+        return $response;
+    }
+
+    /**
+     * For the "link this assignment" page: which of the instructor's ADAPT courses and assignments already belong to
+     * another Canvas course than the one being linked (a copied Canvas course or assignment).
+     *
+     * @param Request $request
+     * @return array
+     */
+    public function linkCheck(Request $request): array
+    {
+        $response['type'] = 'error';
+        try {
+            $info = LtiLinkCheck::launchInfo(LtiLaunch::where('launch_id', session()->get('lms_launch_id'))
+                ->where('user_id', $request->user()->id)
+                ->first());
+            $courses = [];
+            $assignments = [];
+            foreach (Course::where('user_id', $request->user()->id)->where('lms', 1)->get() as $course) {
+                $decision = LtiLinkCheck::decide($course, null, $info);
+                $courses[$course->id] = ['action' => $decision['action'],
+                    'message' => $decision['message'],
+                    'other' => $decision['other'],
+                    'here' => LtiLinkCheck::usedHere($course, $info)];
+                foreach (Assignment::where('course_id', $course->id)->get() as $assignment) {
+                    $assignment->setRelation('course', $course);
+                    $elsewhere = LtiLinkCheck::linkedElsewhere($assignment, $info);
+                    if ($elsewhere) {
+                        $assignment_decision = LtiLinkCheck::decide($course, $assignment, $info);
+                        $assignments[$assignment->id] = ['action' => $assignment_decision['action'],
+                            'message' => $assignment_decision['message'],
+                            'elsewhere' => $elsewhere];
+                    }
+                }
+            }
+            $response['canvas_course'] = $info['course_title'];
+            $response['canvas_assignment_name'] = trim(str_replace(' (ADAPT)', '', (string)session()->get('lms_assignment_name')));
+            $response['courses'] = (object)$courses;
+            $response['assignments'] = (object)$assignments;
+            $response['type'] = 'success';
+        } catch (Exception $e) {
+            (new Handler(app()))->report($e);
+            $response['message'] = 'ADAPT could not check your courses for this Canvas course.';
+        }
+        return $response;
+    }
+
+    /**
+     * From the "link this assignment" page, for a copied Canvas course: Import a copy of the ADAPT course, use it with
+     * this Canvas course (through the Canvas API if the original was linked that way, matching the copied
+     * "(ADAPT)" assignments by name), and link the assignment being opened to its copy.
+     *
+     * @param Request $request
+     * @param Course $course
+     * @return array
+     * @throws Exception
+     */
+    public function copyCourseForCanvas(Request $request, Course $course): array
+    {
+        $response['type'] = 'error';
+        $user = $request->user();
+        if ((int)$course->user_id !== (int)$user->id) {
+            $response['message'] = 'You can only copy your own courses.';
+            return $response;
+        }
+        $launch = LtiLaunch::where('launch_id', session()->get('lms_launch_id'))->where('user_id', $user->id)->first();
+        if (!$launch) {
+            $response['message'] = 'Please open the assignment from Canvas again, and then make the copy.';
+            return $response;
+        }
+        $info = LtiLinkCheck::launchInfo($launch);
+        $here = $info['course_title'] ?: 'this Canvas course';
+        $through_api = (bool)$course->lms_course_id;
+        if ($through_api) {
+            if (!$info['canvas_course_id']) {
+                $response['message'] = "ADAPT couldn't tell which Canvas course this is, so it can't link a copy to it. Please contact support.";
+                return $response;
+            }
+            $already_linked = Course::where('lms_course_id', $info['canvas_course_id'])->first();
+            if ($already_linked) {
+                $response['message'] = (int)$already_linked->user_id === (int)$user->id
+                    ? "$here is already linked to your ADAPT course $already_linked->name. Choose it in the Course list instead of making another copy."
+                    : "$here is already linked to an ADAPT course in another instructor's account. Please contact support.";
+                return $response;
+            }
+        }
+        if ($info['resource_link_id'] && DB::table('assignments')->where('lms_resource_link_id', $info['resource_link_id'])->exists()) {
+            $response['message'] = 'This Canvas assignment is already linked to an ADAPT assignment.';
+            return $response;
+        }
+        try {
+            DB::beginTransaction();
+            $result = $course->import($user, ['action' => 'import', 'import_as_beta' => 0]);
+            if ($result['type'] !== 'success') {
+                throw new Exception("Copy for Canvas: the import of course $course->id failed.");
+            }
+            $copy = Course::where('user_id', $user->id)->orderByDesc('id')->first();
+            $canvas_name = mb_substr(CanvasCourseContext::plainName($here), 0, 150);
+            $copy->name = mb_substr("$course->name ($canvas_name)", 0, 191);
+            $copy->lms = 1;
+            $copy->lms_course_name = $canvas_name;
+            //nothing in the copy belongs to the original's Canvas assignments
+            DB::table('assignments')->where('course_id', $copy->id)
+                ->update(['lms_assignment_id' => null, 'previous_lms_assignment_id' => null, 'lms_assignment_name' => null]);
+            $copy_assignments = Assignment::where('course_id', $copy->id)->orderBy('order')->get();
+            $matched = 0;
+            if ($through_api) {
+                $copy->lms_course_id = $info['canvas_course_id'];
+                $copy->lms_sync_enabled = 0;
+                $copy->lms_sync_error = null;
+                $lti_registration = $course->getLtiRegistration();
+                $listed = (new LmsAPI())->getAssignments($lti_registration, $user->id, $info['canvas_course_id']);
+                if ($listed['type'] !== 'success') {
+                    throw new Exception("Copy for Canvas: could not get the assignments of Canvas course {$info['canvas_course_id']}: " . json_encode($listed['message']));
+                }
+                $canvas_assignments = array_map(function ($canvas_assignment) {
+                    return (array)$canvas_assignment;
+                }, array_values((array)($listed['message'] ?: [])));
+                foreach ($copy_assignments as $copy_assignment) {
+                    $match = $copy_assignment->existsInLMS($canvas_assignments);
+                    if ($match) {
+                        $copy_assignment->lms_assignment_id = (string)$match['id'];
+                        $copy_assignment->save();
+                        $matched++;
+                        //one Canvas assignment per ADAPT assignment
+                        $canvas_assignments = array_values(array_filter($canvas_assignments, function ($canvas_assignment) use ($match) {
+                            return (string)$canvas_assignment['id'] !== (string)$match['id'];
+                        }));
+                    }
+                }
+                $names_and_roles = LtiNamesAndRolesUrl::firstOrNew(['course_id' => $copy->id]);
+                $names_and_roles->url = "$lti_registration->auth_server/api/lti/courses/{$info['canvas_course_id']}/names_and_roles";
+                $names_and_roles->save();
+            }
+            $copy->save();
+
+            //the assignment being opened
+            $target = null;
+            if ($info['canvas_assignment_id']) {
+                $target = $copy_assignments->first(function ($copy_assignment) use ($info) {
+                    return (string)$copy_assignment->lms_assignment_id === $info['canvas_assignment_id'];
+                });
+            }
+            $canvas_assignment_name = trim(str_replace(' (ADAPT)', '', (string)session()->get('lms_assignment_name')));
+            if (!$target && $canvas_assignment_name !== '') {
+                $target = $copy_assignments->first(function ($copy_assignment) use ($canvas_assignment_name) {
+                    return $copy_assignment->name === $canvas_assignment_name;
+                });
+            }
+            if ($target) {
+                DB::table('assignments')->where('id', $target->id)
+                    ->update(['lms_resource_link_id' => $info['resource_link_id'],
+                        'lms_assignment_name' => session()->get('lms_assignment_name')]);
+                $launch->update(['assignment_id' => $target->id]);
+            }
+            LtiLinkCheck::record($user->id, $copy->id, $target->id ?? null, 'copy', $info, $course->lms_course_name,
+                "copy of ADAPT course $course->id ($course->name)" . ($through_api ? ", $matched of {$copy_assignments->count()} assignments matched in Canvas" : ''));
+            DB::commit();
+            if ($target) {
+                session()->forget('lms_launch_id');
+            }
+
+            $message = "ADAPT made $copy->name, a copy of $course->name, for $here.";
+            if ($through_api) {
+                $message .= " $matched of {$copy_assignments->count()} assignments were matched to their Canvas \"(ADAPT)\" assignments"
+                    . ($matched < $copy_assignments->count() ? '; link the others from the Assignments page' : '')
+                    . '. The Canvas sync is off until you turn it on.';
+            }
+            $message .= ' The assignments keep the original dates: update them in ADAPT (Course Properties, Edit Assignment Dates).';
+            $response['type'] = 'success';
+            $response['course_id'] = $copy->id;
+            $response['assignment_id'] = $target->id ?? null;
+            $response['message'] = $message;
+        } catch (Exception $e) {
+            DB::rollBack();
+            (new Handler(app()))->report($e);
+            $response['message'] = 'ADAPT could not make the copy. Please try again, or Import the course from My Courses.';
         }
         return $response;
     }
@@ -248,8 +457,14 @@ class LTIController extends Controller
             $resource_link_id = $launch->get_launch_data()['https://purl.imsglobal.org/spec/lti/claim/resource_link']['id'];
             $linked_assignment = $assignment->where('lms_resource_link_id', $resource_link_id)->first();
             if (!$linked_assignment && isset($custom['canvas_assignment_id'])) {
-                //need to think this logic through
-                $linked_assignment = $assignment->where('lms_assignment_id', $custom['canvas_assignment_id'])->first();
+                //an assignment linked through the Canvas API: only in the ADAPT course linked to this Canvas course (a
+                //copied Canvas course's assignments must not open the original course's ADAPT assignments)
+                $by_canvas_id = Assignment::where('lms_assignment_id', (string)$custom['canvas_assignment_id']);
+                $launch_canvas_course_id = LtiLinkCheck::fromLaunchData($launch->get_launch_data())['canvas_course_id'];
+                if ($launch_canvas_course_id) {
+                    $by_canvas_id->whereIn('course_id', Course::where('lms_course_id', $launch_canvas_course_id)->select('id'));
+                }
+                $linked_assignment = $by_canvas_id->first();
             }
 
             //Canvas's Test Student (used for "View as Student" / Student View) never has an
@@ -351,6 +566,7 @@ class LTIController extends Controller
                 $ltiToken->save();
             }
             if ($linked_assignment) {
+                CanvasCourseContext::onLaunch($lti_user, $linked_assignment, $launch->get_launch_data());
                 $lti_launch_by_user_and_assignment = $ltiLaunch
                     ->where('user_id', $lti_user->id)
                     ->where('assignment_id', $linked_assignment->id)
@@ -390,19 +606,33 @@ class LTIController extends Controller
                         ->where('assignments.id', $linked_assignment->id)
                         ->select('courses.id AS course_id', 'users.time_zone AS instructor_time_zone')
                         ->get();
-                    if (count($courses) === 1) {
+                    //one row per section: a course with one section enrolls the student straight away; with more,
+                    //they choose theirs with an access code, unless the two-way Canvas sync places them
+                    $number_of_sections = count($courses);
+                    if ($number_of_sections >= 1 && $courses->pluck('course_id')->unique()->count() === 1) {
                         $course = $courses[0];
                         $course_id = $course->course_id;
                         $Section = new Section();
-                        $section = $Section->where('course_id', $course_id)->first();
-                        if ($section->course->enrollments->isNotEmpty()) {
+                        $section = $Section->where('course_id', $course_id)->orderBy('id')->first();
+                        $sync_course = Course::find($course_id);
+                        $synced = $number_of_sections > 1 && CanvasCourseContext::isSyncable($sync_course);
+                        if (($number_of_sections === 1 || $synced) && $section->course->enrollments->isNotEmpty()) {
                             $enrolled_user_ids = $section->course->enrollments->pluck('user_id')->toArray();
                             if (!in_array($lti_user->id, $enrolled_user_ids)) {
                                 $lti_user->time_zone = $course->instructor_time_zone;
                                 $lti_user->student_id = $sub;
                                 $lti_user->save();
+                                //with the two-way Canvas sync on, a new student goes straight into their Canvas
+                                //section; if it can't be told yet, the first section, and the next sync moves them
+                                $canvas_section = $lti_user->fake_student
+                                    ? null
+                                    : CanvasRosterSync::launchSection($sync_course,
+                                        CanvasCourseContext::canvasUserIdFromLaunchData($launch->get_launch_data()) ?: "lti_1_3_id:$sub");
                                 $enrollment = new Enrollment();
-                                $enrollment->completeEnrollmentDetails($lti_user->id, $section, $course_id, !$lti_user->fake_student);
+                                $enrollment->completeEnrollmentDetails($lti_user->id, $canvas_section ?: $section, $course_id, !$lti_user->fake_student);
+                                if ($canvas_section) {
+                                    CanvasRosterSync::logPlacedAtLaunch(Course::find($course_id), $lti_user, $canvas_section);
+                                }
                                 $assignment = Assignment::find($linked_assignment->id);
                                 if (!$assignment->shown) {
                                     $assignment->shown = 1;

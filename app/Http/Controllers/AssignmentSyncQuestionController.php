@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\ProcessCanvasAssignmentSync;
 use App\AssignmentQuestionLearningTree;
 use App\BetaCourseApproval;
 use App\Custom\FCMNotification;
@@ -32,6 +33,8 @@ use App\PendingQuestionRevision;
 use App\RandomizedAssignmentQuestion;
 use App\ReportToggle;
 use App\RubricPointsBreakdown;
+use App\Services\Canvas\CanvasCourseContext;
+use App\Services\Canvas\CanvasGroupSync;
 use App\Solution;
 use App\Traits\LibretextFiles;
 use App\Traits\Seed;
@@ -1553,6 +1556,15 @@ class AssignmentSyncQuestionController extends Controller
                 //linked (daisy-chained) assignments for the settings modal
                 $response['discuss_it_links'] = DiscussItChain::linkOptions($assignment, $question->id);
                 $response['discuss_it_links']['is_beta_assignment'] = $assignment->isBetaAssignment();
+                //groups from a Canvas group set (see CanvasGroupSetPicker.vue)
+                $canvas_group_set = CanvasGroupSync::binding($assignment->id, $question->id);
+                $response['canvas_group_set'] = $canvas_group_set
+                    ? ['id' => $canvas_group_set->lms_group_category_id,
+                        'name' => $canvas_group_set->lms_group_category_name,
+                        'groups' => json_decode($canvas_group_set->groups, true),
+                        'message' => $canvas_group_set->message]
+                    : null;
+                $response['canvas_group_sets_available'] = CanvasCourseContext::isSyncable($assignment->course);
                 //for "Copy settings from" and "Also apply to" in the settings modal
                 $response['linked_discuss_it_settings'] = [];
                 foreach ($response['discuss_it_links']['is_linked'] ? $response['discuss_it_links']['linked_assignments'] : [] as $linked_assignment) {
@@ -1615,6 +1627,11 @@ class AssignmentSyncQuestionController extends Controller
             $apply_to_assignment_ids = array_values(array_unique(array_map('intval', $data['apply_to_assignment_ids'] ?? [])));
             $confirmed_participation_warnings = !empty($data['confirm_participation_warnings']);
             unset($data['apply_to_assignment_ids'], $data['confirm_participation_warnings']);
+            //groups taken from a Canvas group set: the number of groups is Canvas's
+            $canvas_group_set = CanvasGroupSync::binding($assignment->id, $question->id);
+            if ($canvas_group_set) {
+                $data['number_of_groups'] = count(json_decode($canvas_group_set->groups, true));
+            }
             $grading_criteria = ['min_length_of_audio_video' => '',
                 "min_number_of_words" => ''];
             foreach ($grading_criteria as $key => $value) {
@@ -1690,6 +1707,15 @@ class AssignmentSyncQuestionController extends Controller
                 ? 'The discuss-it settings have been updated here and in ' . implode(', ', $apply_to_info['names']) . '.'
                 : 'The discuss-it settings have been updated.';
             DB::commit();
+            if ($canvas_group_set && CanvasCourseContext::isSyncable($assignment->course)) {
+                //saving re-creates the empty groups, so put students back in their Canvas groups
+                try {
+                    (new CanvasGroupSync())->applyMemberships(new CanvasCourseContext($assignment->course), $assignment->id, $question->id);
+                } catch (Exception $e) {
+                    $h = new Handler(app());
+                    $h->report($e);
+                }
+            }
         } catch (Exception $e) {
             DB::rollback();
             $h = new Handler(app());
@@ -2033,6 +2059,11 @@ class AssignmentSyncQuestionController extends Controller
                     $assignment_question_exists = DB::table('assignment_question')
                         ->where('assignment_id', $assignment->id)
                         ->where('question_id', $question['question_id'])->first();
+                    if (property_exists($assignment_question, 'open_ended_submission_type')) {
+                        [$assignment_question->open_ended_submission_type, $assignment_question->open_ended_text_editor] =
+                            AssignmentSyncQuestion::openEndedTypeForAssignment($assignment_question->open_ended_submission_type,
+                                $assignment_question->open_ended_text_editor ?? null);
+                    }
                     $assignment_question_arr = (array)$assignment_question;
 
                     if ($assignment_question_exists) {
@@ -2084,6 +2115,8 @@ class AssignmentSyncQuestionController extends Controller
             }
             $assignmentSyncQuestion->updatePointsBasedOnWeights($assignment);
             DB::commit();
+            //the assignment's total points may have changed: bring Canvas up to date now (two-way Canvas sync)
+            $this->_syncPointsToCanvas([$assignment->id]);
             $response['message'] = "The assessment has been added to your assignment.";
             if ($discuss_it_link_messages) {
                 $response['message'] .= ' ' . implode(' ', $discuss_it_link_messages);
@@ -3271,6 +3304,7 @@ class AssignmentSyncQuestionController extends Controller
             $response['type'] = 'success';
             $response['message'] = $message;
             $response['update_points'] = $is_randomized_assignment;
+            $this->_syncPointsToCanvas($assignment_ids);
 
         } catch (Exception $e) {
             $h = new Handler(app());
@@ -3332,6 +3366,8 @@ class AssignmentSyncQuestionController extends Controller
             $response['message'] = $message;
             $response['updated_points'] = $assignmentSyncQuestion->getQuestionPointsByAssignment($assignment);
             DB::commit();
+            //the assignment's total points may have changed: bring Canvas up to date now (two-way Canvas sync)
+            $this->_syncPointsToCanvas([$assignment->id]);
         } catch (Exception $e) {
             DB::rollback();
             $h = new Handler(app());
@@ -3374,6 +3410,8 @@ class AssignmentSyncQuestionController extends Controller
             $response['message'] = 'The question has been added to the assignment.';
             $response['type'] = 'success';
             DB::commit();
+            //the assignment's total points may have changed: bring Canvas up to date now (two-way Canvas sync)
+            $this->_syncPointsToCanvas([$assignment->id]);
         } catch (Exception $e) {
             DB::rollback();
             $h = new Handler(app());
@@ -3515,6 +3553,8 @@ class AssignmentSyncQuestionController extends Controller
             $betaCourseApproval->updateBetaCourseApprovalsForQuestion($assignment, $question->id, 'remove', $learning_tree_id);
 
             DB::commit();
+            //the assignment's total points may have changed: bring Canvas up to date now (two-way Canvas sync)
+            $this->_syncPointsToCanvas([$assignment->id]);
             $response['type'] = 'info';
             $response['message'] = 'The question has been removed from the assignment.';
         } catch (Exception $e) {
@@ -5038,4 +5078,35 @@ class AssignmentSyncQuestionController extends Controller
     }
 
 
+
+    /**
+     * Assignments whose total points may have changed (questions added, removed, or re-weighted): the two-way Canvas
+     * sync sends the new total straight away for courses that have it on, instead of at its next check.
+     *
+     * @param array $assignment_ids
+     * @return void
+     */
+    private function _syncPointsToCanvas(array $assignment_ids): void
+    {
+        try {
+            //an Alpha assignment's questions are its Beta assignments' too: their Canvas points follow as well
+            $assignment_ids = array_values(array_unique(array_merge($assignment_ids,
+                DB::table('beta_assignments')->whereIn('alpha_assignment_id', $assignment_ids)->pluck('id')->map('intval')->toArray())));
+            //the questions (so the points) changed now: when Canvas's points changed too, the sync goes by which
+            //side changed last, and ADAPT's side is the assignment's updated_at
+            DB::table('assignments')->whereIn('id', $assignment_ids)->update(['updated_at' => now()]);
+            $by_course = DB::table('assignments')
+                ->whereIn('id', $assignment_ids)
+                ->whereNotNull('lms_assignment_id')
+                ->get(['id', 'course_id'])
+                ->groupBy('course_id');
+            foreach ($by_course as $course_id => $assignments) {
+                ProcessCanvasAssignmentSync::dispatchIfSyncable((int)$course_id, $assignments->pluck('id')->toArray());
+            }
+        } catch (Exception $e) {
+            //never stops the change in ADAPT; the scheduled sync catches up
+            $h = new Handler(app());
+            $h->report($e);
+        }
+    }
 }

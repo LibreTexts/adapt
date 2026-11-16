@@ -541,6 +541,7 @@
                   v-model="discussItSettingsForm.number_of_groups"
                   style="width:50px"
                   size="sm"
+                  :disabled="Boolean(canvasGroupSet)"
                   :class="{ 'is-invalid': discussItSettingsForm.errors.has('number_of_groups') }"
                   @keydown="discussItSettingsForm.errors.clear('number_of_groups')"
                 />
@@ -549,6 +550,16 @@
                 />
               </div>
             </b-form-group>
+            <CanvasGroupSetPicker
+              v-if="user && user.role === 2 && canvasGroupSetsAvailable"
+              :key="`canvas-group-set-picker-${assignmentId}-${questionId}`"
+              :assignment-id="+assignmentId"
+              :question-id="+questionId"
+              :group-set="canvasGroupSet"
+              :discussion-comments-exist="Boolean(discussionCommentsExist)"
+              @bound="canvasGroupSetBound"
+              @unbound="canvasGroupSet = null"
+            />
             <b-form-group
               label-cols-sm="5"
               label-cols-lg="4"
@@ -2010,6 +2021,7 @@ import Transcript from '../Transcript.vue'
 import DiscussItCommentAndSubmitWorkUpload from '../DiscussItCommentAndSubmitWorkUpload.vue'
 import NativeAudioVideoRecorder from '../NativeAudioVideoRecorder.vue'
 import DiscussItFileUpload from '../DiscussItFileUpload.vue'
+import CanvasGroupSetPicker from '../CanvasGroupSetPicker.vue'
 import { isPhone } from '~/helpers/isPhone'
 import { handleFixCKEditorWithPasteWarning } from '~/helpers/ckeditor.js'
 
@@ -2019,6 +2031,7 @@ const TIMESTAMP_LEAD_IN_SECONDS = 5
 export default {
   name: 'DiscussItViewer',
   components: {
+    CanvasGroupSetPicker,
     NativeAudioVideoRecorder,
     DiscussItFileUpload,
     DiscussItCommentAndSubmitWorkUpload,
@@ -2055,6 +2068,8 @@ export default {
     }
   },
   data: () => ({
+    canvasGroupSet: null,
+    canvasGroupSetsAvailable: false,
       showComposePanel: false,
       pastedContent: true,
       loaded: false,
@@ -2388,13 +2403,25 @@ export default {
       }
     },
     updateNumberOfGroups () {
-      this.groupOptions = [{ value: 1, text: 'Group 1' }]
+      // groups from a Canvas group set go by their Canvas names
+      const canvasName = (i) => {
+        const canvasGroup = this.canvasGroupSet && this.canvasGroupSet.groups
+          ? this.canvasGroupSet.groups.find(group => +group.group === i)
+          : null
+        return canvasGroup ? canvasGroup.name : `Group ${i}`
+      }
+      this.groupOptions = [{ value: 1, text: canvasName(1) }]
       const numberOfGroups = +this.discussItSettingsForm.number_of_groups
       if (numberOfGroups > 1) {
         for (let i = 2; i <= numberOfGroups; i++) {
-          this.groupOptions.push({ value: i, text: `Group ${i}` })
+          this.groupOptions.push({ value: i, text: canvasName(i) })
         }
       }
+    },
+    canvasGroupSetBound (numberOfGroups, groupSet) {
+      this.canvasGroupSet = groupSet
+      this.discussItSettingsForm.number_of_groups = numberOfGroups
+      this.updateNumberOfGroups()
     },
     removeCurrentTranscript () {
       this.activeDiscussionComment.transcript = ''
@@ -2697,6 +2724,8 @@ export default {
         if (data.type === 'success') {
           this.discussionCommentsExist = data.discussion_comments_exist
           this.isLinked = Boolean(data.is_linked)
+          this.canvasGroupSet = data.canvas_group_set || null
+          this.canvasGroupSetsAvailable = Boolean(data.canvas_group_sets_available)
           if (data.discuss_it_links) {
             this.discussItLinks = data.discuss_it_links
             this.assignmentIdsToLink = []

@@ -166,25 +166,8 @@
                 </a>
               </span>
             </p>
-            <p>Next, click on the Enforce Scopes toggle and allow the following scopes:</p>
-            <h5>Assignment Groups</h5>
-            <p>
-              <img alt="image of Canvas additional settings" style="width:800px"
-                   :src="asset('assets/img/Canvas API screenshots/assignment groups.jpg')"
-              >
-            </p>
-            <h5>Assignments</h5>
-            <p>
-              <img alt="image of Canvas additional settings" style="width:800px"
-                   :src="asset('assets/img/Canvas API screenshots/Assignments.jpg')"
-              >
-            </p>
-            <h5>Courses</h5>
-            <p>
-              <img alt="image of Canvas additional settings" style="width:800px"
-                   :src="asset('assets/img/Canvas API screenshots/courses.jpg')"
-              >
-            </p>
+            <p>Next, click on the Enforce Scopes toggle.</p>
+            <CanvasSyncScopes/>
 
             <p>
               After saving the API key, go to the Developer Keys page. Please turn the key on:
@@ -235,10 +218,12 @@ import VueJsonPretty from 'vue-json-pretty'
 import 'vue-json-pretty/lib/styles.css'
 import { fixInvalid } from '~/helpers/accessibility/FixInvalid'
 import axios from 'axios'
+import CanvasSyncScopes from '~/components/CanvasSyncScopes.vue'
 import { validateCampusId } from '../helpers/lti'
 
 export default {
   components: {
+    CanvasSyncScopes,
     VueJsonPretty,
     FontAwesomeIcon,
     AllFormErrors,

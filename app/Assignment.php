@@ -124,11 +124,32 @@ class Assignment extends Model
     }
 
     /**
+     * Before unlinking: each assignment remembers its LMS assignment, so linking it again finds it by id even if it was
+     * renamed there (existsInLMS, and the course and assignment "resync").
+     *
+     * @param \Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder $assignments
+     * @return void
+     */
+    public static function rememberLmsAssignmentIds($assignments): void
+    {
+        $assignments->whereNotNull('lms_assignment_id')
+            ->update(['previous_lms_assignment_id' => DB::raw('lms_assignment_id')]);
+    }
+
+    /**
      * @param $unlinked_assignments
      * @return array
      */
     public function existsInLMS($unlinked_assignments): array
     {
+        //the LMS assignment it was linked to before, if it's in this LMS course: whatever it's called now
+        if ($this->previous_lms_assignment_id) {
+            foreach ($unlinked_assignments as $unlinked_assignment) {
+                if ((string)($unlinked_assignment['id'] ?? '') === (string)$this->previous_lms_assignment_id) {
+                    return $unlinked_assignment;
+                }
+            }
+        }
         foreach ($unlinked_assignments as $unlinked_assignment) {
             if ((str_replace(' (ADAPT)', '', $unlinked_assignment['name']) === $this->name)) {
                 return $unlinked_assignment;
@@ -348,6 +369,10 @@ class Assignment extends Model
         $lti_launches_by_user_id = [];
         foreach ($lti_launches as $lti_launch) {
             $lti_launches_by_user_id[$lti_launch->user_id] = $lti_launch;
+        }
+        //students added from the Canvas roster who haven't opened it yet: their scores still go back to Canvas
+        foreach (\App\Services\Canvas\CanvasPreregistration::standInLaunches($this, array_keys($lti_launches_by_user_id)) as $user_id => $stand_in) {
+            $lti_launches_by_user_id[$user_id] = $stand_in;
         }
         return $lti_launches_by_user_id;
     }

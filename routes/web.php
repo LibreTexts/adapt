@@ -16,3 +16,8 @@ use Illuminate\Support\Facades\Route;
 // Route::get('/welcome', function () {
 //     return view('welcome');
 // });
+
+//a school's Canvas admin confirming, from the emailed link, that they've enabled ADAPT's sync permissions
+//(the link is signed; CanvasSyncAdminController checks it)
+Route::match(['get', 'post'], '/canvas-sync/admin-confirm/{ltiRegistration}', 'CanvasSyncAdminController@confirm')
+    ->name('canvas-sync.admin-confirm');

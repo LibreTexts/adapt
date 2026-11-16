@@ -65,7 +65,6 @@ Route::post('/oidc/back-channel-slo', 'OIDCController@backChannelSingleLogOut');
 
 Route::post('/pending-delete-user', 'PendingDeletedUserController@store');
 
-Route::get('/lms/create-course', 'LmsController@createCourse');
 
 Route::post('/open-ai/results/{type}', 'OpenAIController@results');
 Route::get('/access-code/instructor', 'AccessCodeController@getInstructorAccessCode');
@@ -92,6 +91,8 @@ Route::get('jwt/secret', 'JWTController@signWithNewSecret');
 
 Route::group(['middleware' => [ 'rate.limit.by.user']], function () {
     Route::post('lti/link-assignment-to-lms/{assignment}', 'LTIController@linkAssignmentToLMS');
+    Route::get('lti/link-check', 'LTIController@linkCheck');
+    Route::post('lti/copy-course-for-canvas/{course}', 'LTIController@copyCourseForCanvas');
     Route::post('/email/send', 'EmailController@send');
     Route::post('mind-touch-events/update', 'MindTouchEventController@update');
 
@@ -358,6 +359,8 @@ Route::group(['middleware' => ['auth:api', 'analytics','rate.limit.by.user']], f
     Route::post('/lms-outage/{lmsType}/turn-on', 'LmsOutageController@turnOn');
     Route::get('/lms-status', 'LmsStatusController@index');
     Route::get('/lms-status/{ltiRegistrationId}/history', 'LmsStatusController@history');
+    Route::post('/lms-status/{ltiRegistrationId}/email-canvas-sync-admin', 'LmsStatusController@emailCanvasSyncAdmin');
+    Route::post('/lms-status/{ltiRegistrationId}/check-canvas-scopes', 'LmsStatusController@checkCanvasScopes');
     Route::get('/courses/assignments', 'CourseController@getCoursesAndAssignments');
     Route::get('/courses/assignments/non-beta', 'CourseController@getCoursesAndNonBetaAssignments');
     Route::get('/courses/enrolled-in-courses-and-assignments', 'CourseController@getEnrolledInCoursesAndAssignments');
@@ -424,6 +427,28 @@ Route::group(['middleware' => ['auth:api', 'analytics','rate.limit.by.user']], f
     Route::post('/canvas-api/course/{course}/{property}', 'CanvasAPIController@updateCanvasAssignments');
     Route::post('/canvas-api/validate-course-url', 'CanvasAPIController@validateCourseUrl');
     Route::patch('/canvas-api/course/{course}/{property}/already-updated', 'CanvasAPIController@alreadyUpdated');
+
+    Route::get('/canvas-sync/courses/{course}', 'CanvasSyncController@show');
+    Route::patch('/canvas-sync/courses/{course}', 'CanvasSyncController@update');
+    Route::post('/canvas-sync/courses/{course}/sync-now', 'CanvasSyncController@syncNow');
+    Route::get('/canvas-sync/courses/{course}/first-sync-preview', 'CanvasSyncController@firstSyncPreview');
+    Route::get('/canvas-sync/courses/{course}/pending', 'CanvasSyncController@pending');
+    Route::get('/canvas-sync/assignments/{assignment}/pending', 'CanvasSyncController@assignmentPending');
+    Route::post('/canvas-sync/courses/{course}/pending', 'CanvasSyncController@decidePending');
+    Route::get('/canvas-sync/courses/{course}/changes', 'CanvasSyncController@changes');
+    Route::patch('/canvas-sync/courses/{course}/refused-points-alert', 'CanvasSyncController@closeRefusedPointsAlert');
+    Route::get('/canvas-sync/courses/{course}/sections', 'CanvasSyncController@sections');
+    Route::post('/canvas-sync/courses/{course}/sections', 'CanvasSyncController@updateSections');
+    Route::post('/canvas-sync/courses/{course}/removed', 'CanvasSyncController@decideRemoved');
+    Route::get('/canvas-sync/courses/{course}/not-started', 'CanvasSyncController@notStarted');
+    Route::get('/canvas-sync/courses/{course}/permission-url', 'CanvasSyncController@permissionUrl');
+    Route::post('/canvas-sync/courses/{course}/permission-refused', 'CanvasSyncController@permissionRefused');
+    Route::get('/canvas-sync/courses/{course}/group-sets', 'CanvasSyncController@groupSets');
+    Route::get('/canvas-sync/assignments/{assignment}/group-sets', 'CanvasSyncController@groupSetsByAssignment');
+    Route::patch('/canvas-sync/assignments/{assignment}/questions/{question}/group-set', 'CanvasSyncController@updateGroupSet');
+    Route::post('/canvas-sync/assignments/{assignment}/questions/{question}/group-set/refresh', 'CanvasSyncController@refreshGroupSet');
+    Route::post('/canvas-sync/assignments/{assignment}/rubrics/pass-back', 'CanvasSyncController@passBackRubrics');
+    Route::patch('/canvas-sync/assignments/{assignment}/late-penalty-check-done', 'CanvasSyncController@latePenaltyCheckDone');
 
     Route::patch('/courses/{course}/show-progress-report', 'CourseController@updateShowProgressReport');
     Route::patch('/courses/{course}', 'CourseController@update');
@@ -514,6 +539,7 @@ Route::group(['middleware' => ['auth:api', 'analytics','rate.limit.by.user']], f
     Route::patch('/assignments/{assignment}/question-url-view', 'AssignmentController@questionUrlView');
     Route::patch('/assignments/{assignment}/unlink-lti', 'AssignmentController@unlinkLti');
     Route::patch('/assignments/{assignment}/link-to-lms', 'AssignmentController@linkToLMS');
+    Route::get('/assignments/{assignment}/lms-link', 'LmsAssignmentLinkController@show');
 
     Route::patch('/assignments/{assignment}/graders-can-see-student-names/{gradersCanSeeStudentNames}', 'AssignmentController@gradersCanSeeStudentNames');
     Route::patch('/assignments/{assignment}/solutions-released', 'AssignmentController@solutionsReleased');
@@ -627,7 +653,6 @@ Route::group(['middleware' => ['auth:api', 'analytics','rate.limit.by.user']], f
     Route::get('/learning-tree-node-assignment-question/assignment/{assignment}/learning-tree/{learningTree}/question/{nodeQuestion}', 'LearningTreeNodeAssignmentQuestionController@show');
 
     Route::get('/learning-tree-node-submission/{learningTreeNodeSubmission}', 'LearningTreeNodeSubmissionController@show');
-    Route::post('/store', 'DataShopController@store');
 
     Route::get('/learning-trees/validate-remediation-by-assignment-question-id/{assignmentQuestionId}/{isRootNode}', 'LearningTreeController@validateRemediationByAssignmentQuestionId');
 
@@ -891,8 +916,6 @@ Route::group(['middleware' => ['auth:api', 'analytics','rate.limit.by.user']], f
     Route::patch('/submission-overrides/{assignment}', 'SubmissionOverrideController@update');
     Route::delete('/submission-overrides/{assignment}/{studentUser}/{type}/{question?}', 'SubmissionOverrideController@destroy');
 
-    Route::patch('/learning-tree-time-left/get-time-left', 'LearningTreeTimeLeftController@getTimeLeft');
-    Route::patch('/learning-tree-time-left', 'LearningTreeTimeLeftController@update');
 
     Route::post('/enrollments', 'EnrollmentController@store');
     Route::post('/enrollments/auto-enroll/{course}/{assignmentId}', 'EnrollmentController@autoEnrollStudent');

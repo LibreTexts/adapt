@@ -1,5 +1,6 @@
 import axios from 'axios'
 import Form from 'vform'
+import { canvasSyncSnapshot } from '~/helpers/CanvasSyncConfirm'
 
 function reformatTime (vm, time) {
   return vm.$moment(time, 'HH:mm:ss').format('h:mm A')
@@ -362,6 +363,9 @@ export async function editAssignmentProperties (assignmentProperties, vm) {
     : {
       ...defaultFlashcardSettings
     }
+
+  // what the two-way Canvas sync would copy to Canvas, to show the instructor what saving changes there
+  vm.canvasSyncSnapshot = assignmentProperties.is_template ? null : canvasSyncSnapshot(vm.form)
 
   if (!assignmentProperties.modal_already_shown) {
     assignmentProperties.is_template

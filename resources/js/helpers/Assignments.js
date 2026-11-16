@@ -12,7 +12,10 @@ export async function getAssignments () {
     this.unlinkedAssignments = data.unlinked_assignments
     this.hasAssignments = data.assignments.length > 0
     this.showNoAssignmentsAlert = !this.hasAssignments
-    if (!this.lmsError) {
+    if (data.lms_error === 'ADAPT needs you to reconnect to Canvas.') {
+      // App\CanvasAPI::RECONNECT_MESSAGE: offer "Reconnect to Canvas", not an error
+      this.lmsReconnect = true
+    } else if (!this.lmsError) {
       this.lmsError = data.lms_error
     }
     if (this.hasAssignments) {
