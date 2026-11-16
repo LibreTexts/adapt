@@ -5,6 +5,7 @@ namespace App;
 use App\Notifications\ResetPassword;
 use App\Notifications\VerifyEmail;
 use Exception;
+use Throwable;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -154,16 +155,21 @@ class User extends Authenticatable implements JWTSubject //, MustVerifyEmail
             $response['type'] = 'success';
             return $response;
         }
-        $password = DB::table('key_secrets')->where('key', 'adapt_production')->first()->secret;
-        $result = Http::withBasicAuth('adapt_production', $password)
-            ->get("https://one.libretexts.org/api/v1/users/principal-attributes?username=" . $this->email);
-        if ($result->successful()) {
-            $this->central_identity_id = $result->json()['uuid'];
-            $this->save();
-            $response['type'] = 'success';
-        } else {
+        try {
+            //staging LibreOne on dev, as at launch (OIDC)
+            $result = (new OIDC())->getPrincipalAttributes($this->email);
+            $uuid = $result['type'] === 'success' ? ($result['principal_attributes']['uuid'] ?? null) : null;
+            if ($uuid) {
+                $this->central_identity_id = $uuid;
+                $this->save();
+                $response['type'] = 'success';
+            } else {
+                //e.g. an account added from the Canvas roster (CanvasPreregistration) for someone with no LibreOne account
+                $response['message'] = "Unable to create central identity ID.";
+            }
+        } catch (Throwable $e) {
+            (new \App\Exceptions\Handler(app()))->report($e);
             $response['message'] = "Unable to create central identity ID.";
-
         }
         return $response;
     }

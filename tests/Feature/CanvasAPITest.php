@@ -168,10 +168,10 @@ class CanvasAPITest extends TestCase
     }
 
     #[Test]
-    public function get_courses_returns_an_error_when_canvas_rejects_the_refresh_token()
+    public function get_courses_asks_to_reconnect_when_canvas_rejects_the_refresh_token()
     {
         $user = factory(User::class)->create();
-        $this->makeLmsAccessToken($user->id, 200, 'stale-refresh-token');
+        $token_id = $this->makeLmsAccessToken($user->id, 200, 'stale-refresh-token');
 
         Http::fake([
             '*/login/oauth2/token' => Http::response(['error' => 'invalid_grant'], 400),
@@ -181,7 +181,57 @@ class CanvasAPITest extends TestCase
         $lti_registration = $this->makeLtiRegistration(200);
         $result = $lmsAPI->getCourses($lti_registration, $user->id);
 
+        //the token is dead (revoked, or the developer key changed): it's forgotten, and the instructor is asked to
+        //reconnect rather than shown Canvas's invalid_grant
         $this->assertEquals('error', $result['type']);
-        $this->assertStringContainsString('invalid_grant', $result['message']);
+        $this->assertStringContainsString(\App\CanvasAPI::RECONNECT_MESSAGE, $result['message']);
+        $this->assertFalse(DB::table('lms_access_tokens')->where('id', $token_id)->exists());
+    }
+
+    #[Test]
+    public function an_access_token_canvas_no_longer_accepts_is_refreshed_and_the_call_tried_again()
+    {
+        $user = factory(User::class)->create();
+        $token_id = $this->makeLmsAccessToken($user->id, 200,
+            'still-fresh-refresh-token',
+            'forgotten-access-token',
+            Carbon::now()->subMinutes(5)
+        );
+
+        Http::fake([
+            '*/login/oauth2/token' => Http::response(['access_token' => 'new-access-token'], 200),
+            '*/api/v1/courses*' => Http::sequence()
+                ->push(['errors' => [['message' => 'Invalid access token.']]], 401)
+                ->push([], 200),
+        ]);
+
+        $lmsAPI = new LmsAPI();
+        $lti_registration = $this->makeLtiRegistration(200);
+        $result = $lmsAPI->getCourses($lti_registration, $user->id);
+
+        $this->assertEquals('success', $result['type']);
+        $this->assertEquals('new-access-token', DB::table('lms_access_tokens')->where('id', $token_id)->value('access_token'));
+    }
+
+    #[Test]
+    public function a_revoked_access_token_asks_the_instructor_to_reconnect()
+    {
+        //Canvas revokes a developer key's tokens when an admin changes its scopes, and refuses their refresh tokens
+        $user = factory(User::class)->create();
+        $token_id = $this->makeLmsAccessToken($user->id, 201,
+            'revoked-refresh-token',
+            'revoked-access-token',
+            Carbon::now()->subMinutes(5)
+        );
+        Http::fake([
+            '*/login/oauth2/token' => Http::response(['error' => 'invalid_grant', 'error_description' => 'refresh_token not found'], 400),
+            '*/api/v1/courses*' => Http::response(['errors' => [['message' => 'Revoked access token.']]], 401),
+        ]);
+
+        $result = (new LmsAPI())->getCourses($this->makeLtiRegistration(201), $user->id);
+
+        $this->assertEquals('error', $result['type']);
+        $this->assertStringContainsString(\App\CanvasAPI::RECONNECT_MESSAGE, $result['message']);
+        $this->assertNull(DB::table('lms_access_tokens')->where('id', $token_id)->first());
     }
 }

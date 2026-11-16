@@ -12,6 +12,8 @@ class VerifyCsrfToken extends Middleware
      * @var array
      */
     protected $except = [
-        //
+        //a Canvas admin confirming the sync permissions from an emailed link: the URL is signed instead
+        //(CanvasSyncAdminController), and the web group has no session to hold a CSRF token
+        'canvas-sync/admin-confirm/*',
     ];
 }

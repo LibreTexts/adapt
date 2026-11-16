@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\CanvasAPI;
 use App\Analytics;
 use App\Assignment;
 use App\AssignmentGroup;
@@ -22,6 +23,7 @@ use App\Discussion;
 use App\DiscussItChain;
 use App\Enrollment;
 use App\Exceptions\Handler;
+use App\Services\Canvas\CanvasCourseContext;
 use App\FinalGrade;
 use App\Http\Requests\AutoReleaseRequest;
 use App\Http\Requests\DestroyCourse;
@@ -338,6 +340,7 @@ class CourseController extends Controller
         try {
             DB::beginTransaction();
 
+            Assignment::rememberLmsAssignmentIds(DB::table('assignments')->where('course_id', $course->id));
             DB::table('assignments')
                 ->where('course_id', $course->id)
                 ->update(['lms_resource_link_id' => null, 'lms_assignment_id' => null]);
@@ -353,12 +356,17 @@ class CourseController extends Controller
 
             }
             $adapt_assignments = [];
-            foreach ($course->assignments as $assignment) {
-                $adapt_assignments[] = ['id' => $assignment->id, 'name' => $assignment->name];
+            foreach ($course->assignments()->get() as $assignment) {
+                $adapt_assignments[] = ['id' => $assignment->id, 'name' => $assignment->name,
+                    'previous_lms_assignment_id' => $assignment->previous_lms_assignment_id];
             }
             $resync_results = [];
+            $taken = [];
             foreach ($lms_assignments as $lms_assignment) {
-                $adapt_assignment = $this->_lmsAssignmentIsAdaptAssignment($lms_assignment['name'], $adapt_assignments);
+                $adapt_assignment = $this->_lmsAssignmentIsAdaptAssignment($lms_assignment, $adapt_assignments, $taken);
+                if ($adapt_assignment) {
+                    $taken[] = $adapt_assignment['id'];
+                }
                 $resynced = false;
                 if ($adapt_assignment) {
                     Assignment::where('id', $adapt_assignment['id'])->update(['lms_assignment_id' => $lms_assignment['id']]);
@@ -383,14 +391,24 @@ class CourseController extends Controller
     }
 
     /**
-     * @param string $lms_assignment_name
-     * @param array $adapt_assignments
+     * The ADAPT assignment an LMS assignment belongs to: the one that was linked to it before (whatever either is
+     * called now), else the one whose name it has with " (ADAPT)".
+     *
+     * @param array $lms_assignment ['id', 'name']
+     * @param array $adapt_assignments [['id', 'name', 'previous_lms_assignment_id'], ...]
+     * @param array $taken ADAPT assignment ids already matched
      * @return array
      */
-    private function _lmsAssignmentIsAdaptAssignment(string $lms_assignment_name, array $adapt_assignments): array
+    private function _lmsAssignmentIsAdaptAssignment(array $lms_assignment, array $adapt_assignments, array $taken = []): array
     {
         foreach ($adapt_assignments as $adapt_assignment) {
-            if ($lms_assignment_name === $adapt_assignment['name'] . " (ADAPT)") {
+            if (!in_array($adapt_assignment['id'], $taken) && $adapt_assignment['previous_lms_assignment_id']
+                && (string)$adapt_assignment['previous_lms_assignment_id'] === (string)$lms_assignment['id']) {
+                return $adapt_assignment;
+            }
+        }
+        foreach ($adapt_assignments as $adapt_assignment) {
+            if (!in_array($adapt_assignment['id'], $taken) && $lms_assignment['name'] === $adapt_assignment['name'] . " (ADAPT)") {
                 return $adapt_assignment;
             }
         }
@@ -415,7 +433,12 @@ class CourseController extends Controller
         try {
             DB::beginTransaction();
             $course->lms_course_id = null;
+            //no Canvas course, no sync: linking again (to any Canvas course) starts with the sync off
+            $course->lms_sync_enabled = 0;
+            $course->lms_sync_error = null;
+            $course->lms_course_name = null;
             $course->save();
+            Assignment::rememberLmsAssignmentIds(DB::table('assignments')->where('course_id', $course->id));
             DB::table('assignments')
                 ->where('course_id', $course->id)
                 ->update(['lms_resource_link_id' => null, 'lms_assignment_id' => null]);
@@ -487,6 +510,18 @@ class CourseController extends Controller
                 $unlinked_assignments = $result['message'];
             }
             $course->lms_course_id = $lms_course_id;
+            //a newly linked course starts with the sync off: the instructor turns it on (preview, sections) themselves
+            $course->lms_sync_enabled = 0;
+            $course->lms_sync_error = null;
+            //the Canvas course's name, shown on My Courses (kept current when the course's properties are opened)
+            try {
+                $lms_course = $lmsApi->getCourse($lti_registration, $course->user_id, $lms_course_id);
+                if ($lms_course['type'] === 'success' && !empty($lms_course['message']->name)) {
+                    $course->lms_course_name = mb_substr(CanvasCourseContext::plainName($lms_course['message']->name), 0, 191);
+                }
+            } catch (Exception $e) {
+                (new Handler(app()))->report($e);
+            }
             $course->save();
             $lti_names_and_roles_url = LtiNamesAndRolesUrl::where('course_id', $course->id)->first();
             if (!$lti_names_and_roles_url) {
@@ -1148,7 +1183,7 @@ class CourseController extends Controller
      * @throws Exception
      */
     public
-    function getPublicCourses(Course $course, User $instructor = null): array
+    function getPublicCourses(Course $course, ?User $instructor = null): array
     {
 
         $response['type'] = 'error';
@@ -1742,6 +1777,7 @@ class CourseController extends Controller
                             $lms_courses = $lmsApi->getCourses($lti_registration, $course->user_id);
                             if ($lms_courses['type'] === 'error') {
                                 $lms_error = $lms_courses['message'];
+                                $lms_reconnect = $lms_error === CanvasAPI::RECONNECT_MESSAGE;
                             } else {
                                 $all_lms_courses = $lms_courses['courses'];
                                 $lms_courses = [];
@@ -1793,6 +1829,7 @@ class CourseController extends Controller
                 'lms' => $course->lms,
                 'lms_outage' => LmsOutageCourse::where('course_id', $course->id)->whereNull('turned_on_at')->exists(),
                 'lms_error' => $lms_error,
+                'lms_reconnect' => $lms_reconnect ?? false,
                 'lms_course_id' => $course->lms_course_id,
                 'lms_only_entry' => $course->lms_only_entry,
                 'adapt_enrollment_notification_date' => $course->adapt_enrollment_notification_date,
@@ -1821,8 +1858,15 @@ class CourseController extends Controller
 
                 if ($lms_result['type'] === 'error') {
                     $response['course']['lms_error'] = $lms_result['message'];
+                    //Canvas stopped accepting the instructor's access: ask them to reconnect rather than show an error
+                    $response['course']['lms_reconnect'] = $lms_result['message'] === CanvasAPI::RECONNECT_MESSAGE;
                 } else {
                     $response['course']['lms_course_name'] = $lms_result['message']->name;
+                    //renamed in Canvas: My Courses shows the current name
+                    $lms_course_name = mb_substr(CanvasCourseContext::plainName($lms_result['message']->name), 0, 191);
+                    if ($lms_course_name !== '' && $course->lms_course_name !== $lms_course_name) {
+                        DB::table('courses')->where('id', $course->id)->update(['lms_course_name' => $lms_course_name]);
+                    }
                     $response['course']['lms_course_url'] = $lmsApi->getCourseUrl($course->getLtiRegistration()->iss, $course->lms_course_id);
                 }
             }

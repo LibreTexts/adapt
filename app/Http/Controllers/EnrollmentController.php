@@ -26,6 +26,7 @@ use App\SubmissionFile;
 use App\TesterStudent;
 use App\User;
 use Carbon\Carbon;
+use App\Services\Canvas\CanvasRosterLock;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -256,62 +257,18 @@ class EnrollmentController extends Controller
             Storage::disk('s3')->put("$log_file", $contents, ['StorageClass' => 'STANDARD_IA']);
         }
         $new_section_id = $data['section_id'];
+        $current_section_id = (int)DB::table('enrollments')
+            ->where('course_id', $course->id)
+            ->where('user_id', $user->id)
+            ->value('section_id');
+        if ($refusal = CanvasRosterLock::moveRefusal($course, $user, $current_section_id, (int)$new_section_id)) {
+            $response['message'] = $refusal;
+            return $response;
+        }
         $section_name = $section->find($new_section_id)->name;
         try {
-            $current_section_id = $enrollment->where('course_id', $course->id)
-                ->where('user_id', $user->id)
-                ->first()
-                ->section_id;
-            $current_section_fake_student_id = $enrollment->fakeStudent($current_section_id);
-
-            $new_section_fake_student_id = $enrollment->fakeStudent($new_section_id);
-            $current_assignments_info = User::find($current_section_fake_student_id)
-                ->assignmentsAndAssignToTimingsByCourse($course->id);
-
-            $assign_to_timings_to_remove_ids = [];
-            foreach ($current_assignments_info as $value) {
-                $assign_to_timings_to_remove_ids[] = $value['assign_to_timing_id'];
-            }
-
-            $new_assignments_info = User::find($new_section_fake_student_id)
-                ->assignmentsAndAssignToTimingsByCourse($course->id);
-
-            $new_assign_to_timing_ids = [];
-            foreach ($new_assignments_info as $value) {
-                $new_assign_to_timing_ids[] = $value['assign_to_timing_id'];
-            }
-
             DB::beginTransaction();
-            $assignToUser->where('user_id', $user->id)->whereIn('assign_to_timing_id', $assign_to_timings_to_remove_ids)->delete();
-            $enrollment->where('course_id', $course->id)
-                ->where('user_id', $user->id)
-                ->update(['section_id' => $new_section_id]);
-
-            ///clean up database call
-            foreach ($new_assign_to_timing_ids as $assign_to_timing_id) {
-                $section_assign_to_groups = AssignToGroup::where('assign_to_timing_id', $assign_to_timing_id)
-                    ->where('group', 'section')->get();
-                $assigned_user_to_new_assign_to_group = false;
-                foreach ($section_assign_to_groups as $section_assign_to_group) {
-                    if (!$assigned_user_to_new_assign_to_group && $section_assign_to_group->group_id === $new_section_id) {
-                        $assignToUser = new AssignToUser();
-                        $assignToUser->user_id = $user->id;
-                        $assignToUser->assign_to_timing_id = $assign_to_timing_id;
-                        $assignToUser->save();
-                        $assigned_user_to_new_assign_to_group = true;
-                    }
-                }
-                if (!$assigned_user_to_new_assign_to_group) {
-                    $course_assign_to_group = AssignToGroup::where('assign_to_timing_id', $assign_to_timing_id)
-                        ->where('group', 'course')->first();
-                    if ($course_assign_to_group) {
-                        $assignToUser = new AssignToUser();
-                        $assignToUser->user_id = $user->id;
-                        $assignToUser->assign_to_timing_id = $assign_to_timing_id;
-                        $assignToUser->save();
-                    }
-                }
-            }
+            $enrollment->moveToSection($course->id, $user->id, $new_section_id);
             DB::commit();
             $response['type'] = 'success';
             $response['message'] = "We have moved <strong>{$user->first_name} {$user->last_name}</strong> to <strong>$section_name</strong>.";
@@ -372,6 +329,10 @@ class EnrollmentController extends Controller
 
         $request->validated();
         $course_id = $section->course->id;
+        if ($refusal = CanvasRosterLock::unenrollRefusal($section->course, $user)) {
+            $response['message'] = $refusal;
+            return $response;
+        }
 
         $student_name = $user->first_name . ' ' . $user->last_name;
         try {
@@ -520,6 +481,11 @@ class EnrollmentController extends Controller
             $response['sections'] = $sections;
             $response['enrollments'] = $enrollments;
             $response['lms'] = $course->lms;
+            $response['canvas_roster'] = $download ? null : CanvasRosterLock::forStudentsPage($course);
+            if (!$download && !empty($response['canvas_roster']['sync_on'])) {
+                //opening the Students page checks Canvas too (shared with the assignments page's check)
+                CanvasSyncController::syncOnVisit($course);
+            }
             $response['type'] = 'success';
             if ($download) {
                 $download_info = [['Name', 'Email', 'Enrollment Date', 'Section']];

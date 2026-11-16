@@ -618,6 +618,38 @@
                   are
                   added/removed in the Alpha course will be directly reflected in this course.
                 </b-tooltip>
+                <span v-if="parseInt(course.lms) === 1 || course.lms_course_id"
+                      :id="getTooltipTarget('canvasLinked',course.id)"
+                      tabindex="0"
+                      :aria-label="course.lms_course_id
+                        ? `${course.name} is linked to the Canvas course ${course.lms_course_name || ''}`
+                        : (parseInt(course.has_lti_linked_assignments) === 1
+                          ? `${course.name} has assignments linked to Canvas one at a time`
+                          : `${course.name} isn't linked to an LMS course yet`)"
+                ><font-awesome-icon :icon="linkIcon"
+                                    :class="course.lms_course_id ? 'text-success' : (parseInt(course.has_lti_linked_assignments) === 1 ? 'text-primary' : 'dark-red')"
+                /> </span>
+                <b-tooltip v-if="parseInt(course.lms) === 1 || course.lms_course_id"
+                           :target="getTooltipTarget('canvasLinked',course.id)"
+                           triggers="hover focus"
+                           delay="500"
+                >
+                  <span v-if="course.lms_course_id">
+                    This course is linked to the Canvas course
+                    <strong v-if="course.lms_course_name">{{ course.lms_course_name }}</strong><span v-else>(name not known yet: open the course's properties to look it up)</span>.
+                    <span v-if="parseInt(course.lms_sync_enabled) === 1">The Canvas sync is on.</span>
+                    <span v-else>The Canvas sync is off.</span>
+                  </span>
+                  <span v-else-if="parseInt(course.has_lti_linked_assignments) === 1">
+                    This course's assignments are linked to your LMS one at a time<span v-if="course.lms_course_name">
+                      (in <strong>{{ course.lms_course_name }}</strong>)</span>, so students can open them there and
+                    their scores are sent back. If your school has connected ADAPT to Canvas through the Canvas API, you
+                    can also link the whole course in Course Properties to use the two-way Canvas sync.
+                  </span>
+                  <span v-else>
+                    This course is set up for your LMS, but none of its assignments are linked to it yet.
+                  </span>
+                </b-tooltip>
                 <a :href="`/instructors/courses/${course.id}/assignments`">{{ course.name }}</a>
               </div>
             </th>
@@ -749,7 +781,7 @@ import ImportAsBetaText from '~/components/ImportAsBetaText'
 import AllFormErrors from '~/components/AllFormErrors'
 import draggable from 'vuedraggable'
 import { faCopy } from '@fortawesome/free-regular-svg-icons'
-import { faUsers } from '@fortawesome/free-solid-svg-icons'
+import { faUsers, faLink } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { isMobile } from '~/helpers/mobileCheck'
 import ImportingCourseModal from '~/components/ImportingCourseModal.vue'
@@ -776,6 +808,7 @@ export default {
   data: () => ({
     openEndedQuestionsInRealTimeAssignmentExist: false,
     coInstructorIcon: faUsers,
+    linkIcon: faLink,
     discussItQuestionsExist: false,
     clickerQuestionsExist: false,
     importType: '',

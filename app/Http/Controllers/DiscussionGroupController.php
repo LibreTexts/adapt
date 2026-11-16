@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Assignment;
 use App\AssignmentSyncQuestion;
 use App\DiscussionGroup;
+use App\Services\Canvas\CanvasGroupSync;
 use App\Exceptions\Handler;
 use App\Question;
 use Exception;
@@ -35,6 +36,8 @@ class DiscussionGroupController extends Controller
                 $response['message'] = $authorized->message();
                 return $response;
             }
+            //groups from Canvas: someone just moved in Canvas lands in their new group now (CanvasGroupSync)
+            CanvasGroupSync::refreshOnOpen($assignment, $question->id, $request->user()->id);
             $group = $discussionGroup->store($assignment->id, $question->id, $request->user()->id);
 
             $response['type'] = 'success';

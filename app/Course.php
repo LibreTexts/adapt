@@ -305,6 +305,11 @@ class Course extends Model
             $imported_course->alpha = 0;
             $imported_course->lms = 0;
             $imported_course->lms_course_id = null;
+            //a copy (or Beta course) isn't linked to Canvas, so its Canvas sync starts off: the instructor turns it
+            //on after linking it to its own Canvas course
+            $imported_course->lms_sync_enabled = 0;
+            $imported_course->lms_sync_error = null;
+            $imported_course->lms_course_name = null;
             $imported_course->anonymous_users = 0;
             $imported_course->school_id = $last_school_info['school_id'];
             $imported_course->show_z_scores = 0;
@@ -1019,7 +1024,13 @@ class Course extends Model
                 FROM assignments
                 WHERE assignments.course_id = courses.id
                   AND assignments.formative = 1
-            ) AS has_at_least_one_formative_assignment")
+            ) AS has_at_least_one_formative_assignment"),
+                        DB::raw("EXISTS (
+                SELECT 1
+                FROM assignments
+                WHERE assignments.course_id = courses.id
+                  AND assignments.lms_resource_link_id IS NOT NULL
+            ) AS has_lti_linked_assignments")
                     )
                     ->join('course_orders', function ($join) use ($user) {
                         $join->on('course_orders.course_id', '=', 'courses.id')
@@ -1104,6 +1115,9 @@ class Course extends Model
         $cloned_assignment->students_can_view_assignment_statistics = 0;
         $cloned_assignment->assignment_group_id = $cloned_assignment_group_id;
         $cloned_assignment->lms_resource_link_id = null;
+        //the copy isn't linked to the original's Canvas assignments (it gets its own when its course is linked)
+        $cloned_assignment->lms_assignment_id = null;
+        $cloned_assignment->previous_lms_assignment_id = null;
         $cloned_assignment->save();
         $case_study_notes = CaseStudyNote::where('assignment_id', $assignment->id)->get();
         foreach ($case_study_notes as $case_study_note) {

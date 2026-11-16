@@ -57,8 +57,17 @@ class Kernel extends ConsoleKernel
         }
 
         $schedule->command('remove:NoRoles')->everyMinute();
+        if (in_array(env('APP_ENV'), ['production', 'dev', 'staging'])) {
+            //two-way ADAPT <-> Canvas sync for courses that switched it on (App\Services\Canvas)
+            $schedule->command('sync:canvas')->hourly()->withoutOverlapping(30);
+            //one email per instructor when due dates from Canvas changed late penalties
+            $schedule->command('email:canvasLatePenaltyChecks')->hourly()->withoutOverlapping(30);
+            $schedule->command('lms:releaseStaleGradeHolds')->hourly()->withoutOverlapping(30);
+        }
         if (env('APP_ENV') === 'production') {
             $schedule->command('check:lmsStatus')->everyTenMinutes()->withoutOverlapping(15);
+            //which of ADAPT's scopes each Canvas school's API key allows (App\Services\Canvas\CanvasScopeProbe)
+            $schedule->command('check:canvasScopes')->hourly()->withoutOverlapping(30);
             $schedule->command('delete:cloudFlareVideosMarkedForDeletion')->everyThirtyMinutes();
             $schedule->command('fix:BadTranscriptionQuestionMediaUploads')->everyThirtyMinutes();
             $schedule->command('fix:DiscussionComment502Errors')->everyFiveMinutes();

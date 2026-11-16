@@ -11,6 +11,7 @@ use App\AssignToTiming;
 use App\AssignToUser;
 use App\AutoRelease;
 use App\BetaAssignment;
+use App\Services\Canvas\CanvasAssignmentSync;
 use App\BetaCourse;
 use App\DiscussItChain;
 use App\CaseStudyNote;
@@ -18,6 +19,8 @@ use App\Course;
 use App\Exceptions\Handler;
 use App\Extension;
 use App\Helpers\Helper;
+use App\Jobs\ProcessCanvasAssignmentSync;
+use App\Jobs\ProcessCanvasRubricPassback;
 use App\Helpers\RubricHelper;
 use App\Http\Requests\ShiftDatesRequest;
 use App\Http\Requests\StoreAssignmentProperties;
@@ -197,6 +200,9 @@ class AssignmentController extends Controller
                 }
                 $assign_to_timing->save();
             }
+            foreach (Assignment::whereIn('id', $request->assignment_ids)->get()->groupBy('course_id') as $course_id => $shifted_assignments) {
+                ProcessCanvasAssignmentSync::dispatchIfSyncable($course_id, $shifted_assignments->pluck('id')->toArray());
+            }
             DB::commit();
             $message = "";
             switch ($request->shifting_method) {
@@ -338,10 +344,16 @@ class AssignmentController extends Controller
         }
         try {
             DB::beginTransaction();
+            //remembered, so linking it again finds the same LMS assignment even if it was renamed there
+            if ($assignment->lms_assignment_id) {
+                $assignment->previous_lms_assignment_id = $assignment->lms_assignment_id;
+            }
             $assignment->lms_resource_link_id = null;
             $assignment->lms_assignment_id = null;
             $assignment->lms_assignment_group_id = null;
             $assignment->save();
+            //nothing from the LMS waits for it any more
+            DB::table('canvas_sync_pending')->where('assignment_id', $assignment->id)->delete();
             DB::table('lti_assignments_and_grades_urls')->where('assignment_id', $assignment->id)->delete();
             $response['type'] = 'info';
             $response['message'] = "$assignment->name has been unlinked from your LMS.";
@@ -374,9 +386,12 @@ class AssignmentController extends Controller
             $course = $assignment->course;
             DB::beginTransaction();
 
+            //just this assignment (this used to unlink every assignment in the course and leave them unlinked)
+            Assignment::rememberLmsAssignmentIds(DB::table('assignments')->where('id', $assignment->id));
             DB::table('assignments')
-                ->where('course_id', $course->id)
+                ->where('id', $assignment->id)
                 ->update(['lms_resource_link_id' => null, 'lms_assignment_id' => null]);
+            $assignment->refresh();
             $lti_registration = $course->getLtiRegistration();
             $lmsApi = new LmsAPI();
             $result = $lmsApi->getAssignments($lti_registration, $course->user_id, $course->lms_course_id);
@@ -389,10 +404,19 @@ class AssignmentController extends Controller
             $canvas_name = "$assignment->name (ADAPT)";
             $assignment_count = 0;
             $lms_assignment_to_resync = null;
+            //the LMS assignment it was linked to, if it's still in the course (whatever it's called now); else by name
             foreach ($result['message'] as $lms_assignment) {
-                if (str_replace(" (ADAPT)", '', $lms_assignment->name) === $assignment->name) {
+                if ($assignment->previous_lms_assignment_id && (string)$lms_assignment->id === (string)$assignment->previous_lms_assignment_id) {
                     $lms_assignment_to_resync = $lms_assignment;
-                    $assignment_count++;
+                    $assignment_count = 1;
+                }
+            }
+            if (!$lms_assignment_to_resync) {
+                foreach ($result['message'] as $lms_assignment) {
+                    if (str_replace(" (ADAPT)", '', $lms_assignment->name) === $assignment->name) {
+                        $lms_assignment_to_resync = $lms_assignment;
+                        $assignment_count++;
+                    }
                 }
             }
             $lmsApi = new LmsAPI();
@@ -548,10 +572,36 @@ class AssignmentController extends Controller
         }
         try {
             $course = Course::find($assignment->course_id);
-            $existing_lms_assignment = $assignment->existsInLMS($request->unlinked_assignments);
             $lmsApi = new LmsAPI();
+            if ($request->filled('lms_assignment_id') || $request->create_new) {
+                //chosen from the assignments page's "Link to Canvas": a given LMS assignment, or a new one
+                $existing_lms_assignment = [];
+                if (!$request->create_new) {
+                    $listed = $lmsApi->getAssignments($course->getLtiRegistration(), $course->user_id, $course->lms_course_id);
+                    if ($listed['type'] !== 'success') {
+                        $response['message'] = 'Error: ' . $listed['message'];
+                        return $response;
+                    }
+                    foreach ($listed['message'] as $lms_assignment) {
+                        if ((string)$lms_assignment->id === (string)$request->lms_assignment_id) {
+                            $existing_lms_assignment = (array)$lms_assignment;
+                        }
+                    }
+                    if (!$existing_lms_assignment) {
+                        $response['message'] = 'That assignment is no longer in your LMS course.';
+                        return $response;
+                    }
+                    if (DB::table('assignments')->where('course_id', $course->id)->where('id', '<>', $assignment->id)
+                        ->where('lms_assignment_id', (string)$request->lms_assignment_id)->exists()) {
+                        $response['message'] = 'That LMS assignment is already linked to another ADAPT assignment.';
+                        return $response;
+                    }
+                }
+            } else {
+                $existing_lms_assignment = $assignment->existsInLMS($request->unlinked_assignments);
+            }
             if ($existing_lms_assignment) {
-                $existing_lms_assignment['lms_assignment_group_id'] = $existing_lms_assignment['assignment_group_id'];
+                $existing_lms_assignment['lms_assignment_group_id'] = $existing_lms_assignment['assignment_group_id'] ?? null;
             }
             $assignment_arr = $existing_lms_assignment ?: $assignment->toArray();
             $assignment_arr = $assignment->getIsoUnlockAtDueAt($assignment_arr);
@@ -587,8 +637,16 @@ class AssignmentController extends Controller
             //LtiAssignmentsAndGradesUrl::updateOrCreate(['assignment_id' => $assignment->id], ['url' => $url]);
 //	Message: 'SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'https://some-lms.instructure.com/api/lti/courses/25345/line_items/' for key 'lti_assignments_and_grades_urls.lti_assignments_and_grades_urls_url_unique' (SQL: insert into `lti_assignments_and_grades_urls` (`assignment_id`, `url`, `updated_at`, `created_at`) values (128999, https://scccd.instructure.com/api/lti/courses/25345/line_items/, 2025-05-22 16:18:36, 2025-05-22 16:18:36))'
 //	File: /var/task/vendor/laravel/framework/src/Illuminate/Database/Connection.php:631 When is it not passed pack is the question? scccd
-            $assignment->lms_assignment_id = $lms_result['message']->id;
+            $new_lms_assignment_id = (string)($existing_lms_assignment['id'] ?? $lms_result['message']->id);
+            //linked to a different LMS assignment than before: its two-way sync starts fresh (what was agreed with,
+            //or waiting from, the old one doesn't apply)
+            if ((string)$assignment->previous_lms_assignment_id !== $new_lms_assignment_id) {
+                DB::table('canvas_assignment_sync_states')->where('assignment_id', $assignment->id)->delete();
+                DB::table('canvas_sync_pending')->where('assignment_id', $assignment->id)->delete();
+            }
+            $assignment->lms_assignment_id = $new_lms_assignment_id;
             $assignment->save();
+            \App\Jobs\ProcessCanvasAssignmentSync::dispatchIfSyncable((int)$course->id, [(int)$assignment->id]);
             $response['type'] = 'success';
             $response['message'] = 'Linked';
         } catch (Exception $e) {
@@ -1312,6 +1370,10 @@ class AssignmentController extends Controller
             $new_assignment->students_can_view_assignment_statistics = 0;
             $new_assignment->name = $new_assignment->name . " copy";
             $new_assignment->order++;
+            //the copy gets its own LMS assignment (below): it must never share the original's, or grades and the
+            //Canvas sync would go to the original's
+            $new_assignment->lms_assignment_id = null;
+            $new_assignment->lms_resource_link_id = null;
             $new_assignment->save();
             $auto_release = $autoRelease->where('type', 'assignment')->where('type_id', $assignment->id)->first();
             if ($auto_release) {
@@ -1352,6 +1414,22 @@ class AssignmentController extends Controller
                 }
 
                 $betaAssignment->addBetaAssignments($new_assignment->course, $betaCourse, $new_assignment, $section, $assign_tos, $request->user());
+            }
+
+            //an API-linked course: the copy gets its own LMS assignment, as a new assignment does (store)
+            $course = $new_assignment->course;
+            if ($course->lms_course_id) {
+                $lms_result = (new LmsAPI())->createAssignment($course->getLtiRegistration(), $course->user_id, $course->lms_course_id,
+                    $new_assignment->getIsoUnlockAtDueAt(['name' => $new_assignment->name,
+                        'instructions' => $new_assignment->instructions,
+                        'total_points' => $this->_copyTotalPoints($new_assignment)]));
+                if ($lms_result['type'] === 'error') {
+                    DB::rollback();
+                    $response['message'] = "<strong>$assignment->name</strong> wasn't copied: there was an error creating the copy on your LMS: {$lms_result['message']}";
+                    return $response;
+                }
+                $new_assignment->lms_assignment_id = $lms_result['message']->id;
+                $new_assignment->save();
             }
 
             DB::commit();
@@ -1653,6 +1731,10 @@ class AssignmentController extends Controller
                     throw new Exception('Error updating this assignment on your LMS: ' . $lms_result['message']);
                 }
             }
+            if (!$showScores) {
+                //rubric results go to Canvas only once scores are released
+                ProcessCanvasRubricPassback::dispatchIfSyncable($assignment->id);
+            }
             $response['message'] = "Your students <strong>$scores_released</strong> view their scores.  ";
             if (!$showScores) {
                 $response['message'] .= $this->getActiveExtensionMessage($assignment, 'score');
@@ -1754,7 +1836,17 @@ class AssignmentController extends Controller
             $response['message'] = $authorized->message();
             return $response;
         }
-        return $assignment->getAssignmentsByCourse($course, $extension, $Score, $Submission, $Solution, $AssignmentGroup);
+        $response = $assignment->getAssignmentsByCourse($course, $extension, $Score, $Submission, $Solution, $AssignmentGroup);
+        if ($course->lms_course_id && !empty($response['assignments']) && is_array($response['assignments'])) {
+            //linked to a Canvas assignment that no longer exists (the link icon shows it)
+            $missing = \App\Services\Canvas\CanvasAssignmentSync::missingInCanvasAssignmentIds($course);
+            foreach ($response['assignments'] as $key => $item) {
+                if (is_array($item) && isset($item['id'])) {
+                    $response['assignments'][$key]['lms_missing'] = in_array((int)$item['id'], $missing, true);
+                }
+            }
+        }
+        return $response;
     }
 
 
@@ -1915,8 +2007,21 @@ class AssignmentController extends Controller
         return $response;
     }
 
-    public
-    function copyAssignTos(Assignment $assignment, Assignment $new_assignment)
+    /**
+     * The points a copied assignment is worth in the LMS when it's created (the Canvas sync keeps them up to date).
+     *
+     * @param Assignment $assignment
+     * @return float
+     */
+    private function _copyTotalPoints(Assignment $assignment): float
+    {
+        if ($assignment->points_per_question === 'question weight') {
+            return (float)$assignment->total_points;
+        }
+        return (float)DB::table('assignment_question')->where('assignment_id', $assignment->id)->sum('points');
+    }
+
+    public function copyAssignTos(Assignment $assignment, Assignment $new_assignment)
     {
 
         foreach ($assignment->assignToTimings as $assignToTiming) {
@@ -2714,6 +2819,15 @@ class AssignmentController extends Controller
                 }
             }
             DB::commit();
+            //an Alpha assignment's changes (e.g. its name) were saved to its Beta assignments too: their courses'
+            //Canvas assignments follow now rather than at the next scheduled sync
+            try {
+                if (isset($original_assignment)) {
+                    CanvasAssignmentSync::syncBetaCourses($original_assignment);
+                }
+            } catch (Exception $e) {
+                (new Handler(app()))->report($e);
+            }
             $response['type'] = 'success';
             $response['message'] = "The assignment <strong>{$data['name']}</strong> has been updated.";
             // Tells the page to ask whether to recalculate late penalties; it shows the question only if

@@ -13,6 +13,7 @@
       />
       <div v-if="!isLoading">
         <PageTitle title="Assignment Properties"/>
+        <CanvasPendingNotice v-if="assignmentId" :assignment-id="parseInt(assignmentId)"/>
         <b-card class="mb-4">
           <AssignmentProperties
             :key="`assignment-${assignmentKey}`"
@@ -50,7 +51,9 @@
 </template>
 
 <script>
+import CanvasPendingNotice from '~/components/CanvasPendingNotice.vue'
 import axios from 'axios'
+import { canvasChangeLines, confirmCanvasChanges } from '~/helpers/CanvasSyncConfirm'
 import Loading from 'vue-loading-overlay'
 import 'vue-loading-overlay/dist/vue-loading.css'
 import { mapGetters } from 'vuex'
@@ -75,6 +78,7 @@ import {
 export default {
   middleware: 'auth',
   components: {
+    CanvasPendingNotice,
     Loading,
     AssignmentProperties,
     AllFormErrors,
@@ -151,6 +155,11 @@ export default {
     async handleSubmitAssignmentInfo () {
       this.submittingAssignmentForm = true
       this.prepareForm(this.form)
+      if (!await confirmCanvasChanges(this, this.courseId, this.originalAssignment,
+        canvasChangeLines(this.canvasSyncSnapshot, this.form))) {
+        this.submittingAssignmentForm = false
+        return false
+      }
       try {
         this.form.course_id = this.courseId
         const { data } = await this.form.patch(`/api/assignments/${this.assignmentId}`)

@@ -97,9 +97,15 @@ class OIDC extends Model
         $auto_provision_response = Http::withBasicAuth($this->username, $this->password)
             ->post("{$this->base_url}/auth/auto-provision", $data);
 
+        $existing_central_identity_id = $this->_existingCentralIdentityId($auto_provision_response);
         if ($auto_provision_response->successful()) {
             $response = $auto_provision_response->json();
             $response['type'] = 'success';
+        } else if ($existing_central_identity_id && !User::where('central_identity_id', $existing_central_identity_id)->exists()) {
+            //they already have a LibreOne account (e.g. made before they first opened ADAPT from Canvas): use it, but
+            //only if no other ADAPT account uses it.  Two ADAPT accounts with one LibreOne account would make LibreOne
+            //logins and Forge (which find the ADAPT account by it) pick the wrong one, and the email comes from the LMS.
+            $response = ['type' => 'success', 'central_identity_id' => $existing_central_identity_id, 'already_existed' => true];
         } else {
             $response['type'] = 'error';
             $response['message'] = json_encode($auto_provision_response->json());
@@ -128,5 +134,27 @@ class OIDC extends Model
             $response['message'] = json_encode($principal_attributes_response->json());
         }
         return $response;
+    }
+
+    /**
+     * LibreOne answers auto-provision for an email it already has with a 409 that names the account:
+     * {"errors":[{"status":"409","code":"resource_conflict","detail":"User already exists",
+     *   "additional":{"central_identity_id":"..."}}]}
+     *
+     * @param Response $auto_provision_response
+     * @return string|null
+     */
+    private function _existingCentralIdentityId(Response $auto_provision_response): ?string
+    {
+        if ($auto_provision_response->status() !== 409) {
+            return null;
+        }
+        foreach ($auto_provision_response->json('errors') ?? [] as $error) {
+            $central_identity_id = $error['additional']['central_identity_id'] ?? null;
+            if (($error['code'] ?? null) === 'resource_conflict' && is_string($central_identity_id) && $central_identity_id !== '') {
+                return $central_identity_id;
+            }
+        }
+        return null;
     }
 }

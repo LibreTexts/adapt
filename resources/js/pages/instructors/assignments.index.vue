@@ -101,6 +101,7 @@
         </b-button>
       </template>
     </b-modal>
+    <CanvasAssignmentLink ref="canvasAssignmentLink" :course-name="course.lms_course_name || ''" @changed="getAssignments"/>
     <b-modal id="modal-link-course-manually"
              title="Link Course Manually"
              size="lg"
@@ -1110,7 +1111,16 @@
           </b-alert>
         </div>
         <div v-show="lms">
-          <div v-if="lmsError">
+          <div v-if="lmsReconnect">
+            <b-alert variant="info" show>
+              ADAPT's connection to your Canvas course needs to be renewed (this happens when your school updates
+              ADAPT's settings in Canvas). It only takes a moment:
+              <b-button size="sm" variant="primary" class="ml-2" :disabled="reconnecting" @click="reconnectToCanvas">
+                Reconnect to Canvas
+              </b-button>
+            </b-alert>
+          </div>
+          <div v-else-if="lmsError">
             <b-alert variant="danger" show>
               There was an error trying to connect to your LMS with ADAPT. Please reach out
               to support so that we can troubleshoot the issue:
@@ -1177,6 +1187,16 @@
                     <a href="#" @click.prevent="$bvModal.show('modal-lms-linking-process')">Learn more about the
                       linking process.</a>
                   </div>
+                  <CanvasSyncSettings :key="`canvas-sync-settings-${course.id}`"
+                                      ref="canvasSyncSettings"
+                                      :course-id="+course.id"
+                                      @check-late-penalties="checkCanvasLatePenalties"
+                                      :pending-shown-elsewhere="true"
+                                      @canvas-sync-pending="canvasPendingTotal = $event"
+                                      @canvas-sync-refused-points="canvasRefusedPoints = $event"
+                                      @canvas-sync-rows="canvasSyncRows = $event"
+                                      @canvas-sync-decided="getAssignments"
+                  />
                   <b-modal id="modal-lms-linking-process"
                            title="Linking to your LMS"
                            hide-footer
@@ -1413,6 +1433,32 @@
             Back to my order
           </b-button>
         </div>
+        <b-alert v-if="canvasPendingTotal > 0" show variant="warning" class="d-flex align-items-center">
+          <div class="flex-grow-1">
+            <strong>{{ canvasPendingTotal === 1 ? '1 change made in Canvas is' : `${canvasPendingTotal} changes made in Canvas are` }}
+              waiting for your OK.</strong>
+            Until you decide, ADAPT keeps its own values (the rows are marked "Canvas change waiting"). You'll also get
+            an email summary within the hour.
+          </div>
+          <b-button size="sm" variant="primary" class="ml-3 text-nowrap"
+                    @click="$refs.canvasSyncSettings && $refs.canvasSyncSettings.openPending()"
+          >
+            Review now
+          </b-button>
+        </b-alert>
+        <b-alert v-if="canvasRefusedPoints.length" show dismissible variant="info" @dismissed="closeRefusedPointsAlert">
+          <strong>{{ canvasRefusedPoints.length === 1 ? 'Points changed in Canvas were not taken' : 'Points changed in Canvas were not taken for some assignments' }}</strong>
+          <p class="mb-1">
+            ADAPT kept its points and set Canvas back to match, so the two still agree:
+          </p>
+          <ul class="mb-1">
+            <li v-for="refused in canvasRefusedPoints" :key="`refused-points-${refused.assignment_id}`">
+              <strong>{{ refused.assignment_name }}</strong>: points were changed to {{ refused.canvas_points }} in Canvas;
+              ADAPT kept {{ refused.adapt_points }} points. {{ refused.reason }}
+            </li>
+          </ul>
+          <span class="small">You'll only see this once. It's also listed in the sync's Log.</span>
+        </b-alert>
         <table ref="assignmentTable"
                class="table assignment-table"
                :class="{ 'scrolls-sideways': tableScrollsSideways }"
@@ -1695,6 +1741,18 @@
               >
                 {{ assignment.name }} will not be included when computing the final weighted average.
               </b-tooltip>
+              <span v-if="canvasSyncRows[assignment.id] && canvasSyncRows[assignment.id].pending">
+                <b-badge :id="`canvas-pending-${assignment.id}`"
+                         variant="warning"
+                         href="#"
+                         class="ml-1"
+                         @click.prevent="$refs.canvasSyncSettings && $refs.canvasSyncSettings.openPending()"
+                >Canvas change waiting</b-badge>
+                <b-tooltip :target="`canvas-pending-${assignment.id}`" delay="250" triggers="hover focus">
+                  Something was changed in Canvas for this assignment. ADAPT is waiting for your OK: click to accept
+                  it or keep ADAPT's.
+                </b-tooltip>
+              </span>
               <span v-if="user && [2,4].includes(user.role)">
                   <b-tooltip :target="getTooltipTarget('getQuestions',assignment.id)"
                              delay="500"
@@ -1851,7 +1909,7 @@
                   </div>
                 </b-tooltip>
 
-                <a v-show="course.lms && !assignment.lms_assignment_id"
+                <a v-show="course.lms && !course.lms_course_id && !assignment.lms_assignment_id"
                    :id="getTooltipTarget('linkToLMS',assignment.id)"
                    href=""
                    class="pr-1"
@@ -1861,6 +1919,19 @@
                     :icon="linkIcon"
                     :class="assignment.lms_resource_link_id ? 'text-success' : 'dark-red'"
                     :aria-label="`Open Grader for ${assignment.name}`"
+                  />
+                </a>
+                <!-- a course linked through the Canvas API: what this assignment is linked to, or link it -->
+                <a v-if="course.lms_course_id"
+                   v-b-tooltip.hover="{ title: assignment.lms_missing ? 'Its Canvas assignment no longer exists (probably deleted in Canvas): click to fix it' : (assignment.lms_assignment_id ? 'Linked to Canvas: click to see which assignment, or to unlink it' : 'Not linked to Canvas: click to link it'), delay: '500' }"
+                   href=""
+                   class="pr-1"
+                   @click.prevent="$refs.canvasAssignmentLink.open(assignment)"
+                >
+                  <font-awesome-icon
+                    :icon="linkIcon"
+                    :class="assignment.lms_assignment_id && !assignment.lms_missing ? 'text-success' : 'dark-red'"
+                    :aria-label="assignment.lms_missing ? `${assignment.name}'s Canvas assignment no longer exists: fix the link` : (assignment.lms_assignment_id ? `${assignment.name} is linked to Canvas` : `Link ${assignment.name} to Canvas`)"
                   />
                 </a>
 
@@ -2186,6 +2257,7 @@
 </template>
 
 <script>
+import CanvasAssignmentLink from '~/components/CanvasAssignmentLink.vue'
 import axios from 'axios'
 import Form from 'vform'
 import { mapGetters } from 'vuex'
@@ -2225,6 +2297,8 @@ import { fixInvalid } from '~/helpers/accessibility/FixInvalid'
 import QuestionUrlViewToggle from '~/components/QuestionUrlViewToggle.vue'
 import LMSGradePassback from '~/components/LMSGradePassback.vue'
 import GrantLmsApiAccess from '~/components/GrantLmsApiAccess.vue'
+import CanvasSyncSettings from '~/components/CanvasSyncSettings.vue'
+import { canvasChangeLines, canvasSyncEnabled, confirmCanvasChanges, shownChangeLine } from '~/helpers/CanvasSyncConfirm'
 import { isMobile } from '~/helpers/mobileCheck'
 import ShowHideAssignmentProperties from '~/components/ShowHideAssignmentProperties.vue'
 import AutoReleaseDate from '../../components/AutoReleaseDate.vue'
@@ -2238,6 +2312,8 @@ import { getTooltipTarget, initTooltips } from '../../helpers/Tooptips'
 export default {
   middleware: 'auth',
   components: {
+    CanvasAssignmentLink,
+    CanvasSyncSettings,
     QuestionCircleTooltip,
     ConsultInsight,
     ErrorMessage,
@@ -2266,6 +2342,9 @@ export default {
     canvasCourseUrlForm: new Form({ url: '', course_id: 0 }),
     showHideAssignmentPropertiesKey: 0,
     lmsError: '',
+    lmsReconnect: false,
+    canvasSyncRows: {},
+    reconnecting: false,
     assignmentToUnlink: {},
     importedAssignmentAutoRelease: {},
     nonMatchingAutoReleases: [],
@@ -2281,6 +2360,8 @@ export default {
     processingResync: false,
     resyncResults: [],
     showImportantCanvasUpdateMessage: false,
+    canvasPendingTotal: 0,
+    canvasRefusedPoints: [],
     mouseOverAssignmentStatus: false,
     unlinkedAssignments: [],
     enableCanvasAPI: false,
@@ -2615,6 +2696,62 @@ export default {
     }
   },
   methods: {
+    async closeRefusedPointsAlert () {
+      const ids = this.canvasRefusedPoints.flatMap(refused => refused.ids)
+      this.canvasRefusedPoints = []
+      try {
+        const { data } = await axios.patch(`/api/canvas-sync/courses/${this.courseId}/refused-points-alert`, { ids })
+        if (data.type === 'error') {
+          this.$noty.error(data.message)
+        }
+      } catch (error) {
+        this.$noty.error(error.message)
+      }
+    },
+    async reconnectToCanvas () {
+      this.reconnecting = true
+      try {
+        const { data } = await axios.get(`/api/lms-api/oauth-url/${this.courseId}`)
+        if (data.type === 'success' && data.oauth_url) {
+          location.href = data.oauth_url
+          return
+        }
+        this.$noty.error(data.message || 'ADAPT could not reach Canvas. Please try again or contact us for assistance.')
+      } catch (error) {
+        this.$noty.error(error.message)
+      }
+      this.reconnecting = false
+    },
+    /**
+     * Assignments whose due dates the Canvas sync copied from Canvas: asks about late penalties for each in turn
+     * (the modal opens only if some scores would change), then tells the server they've been asked.
+     */
+    async checkCanvasLatePenalties (assignments) {
+      const modal = this.$refs.recalculateLatePenaltiesModal
+      for (const assignment of assignments) {
+        const hidden = new Promise(resolve => {
+          const onHidden = (bvEvent, modalId) => {
+            if (modalId === modal.modalId) {
+              this.$root.$off('bv::modal::hidden', onHidden)
+              resolve()
+            }
+          }
+          this.$root.$on('bv::modal::hidden', onHidden)
+          this.pendingLatePenaltyListener = onHidden
+        })
+        const opened = await modal.check(assignment.id, assignment.name, 'canvas')
+        try {
+          await axios.patch(`/api/canvas-sync/assignments/${assignment.id}/late-penalty-check-done`)
+        } catch (error) {
+          this.$noty.error(error.message)
+        }
+        if (opened) {
+          await hidden
+        } else {
+          this.$root.$off('bv::modal::hidden', this.pendingLatePenaltyListener)
+        }
+      }
+    },
     initTooltips,
     getTooltipTarget,
     doCopy,
@@ -3132,7 +3269,7 @@ What assignment parameters??? */
         ? (assignment.question_url_view || 'assignment') === value
         : Boolean(+assignment[column.key]) === Boolean(+value)
     },
-    initBulkSettingUpdate (column, value) {
+    async initBulkSettingUpdate (column, value) {
       if (value === null) {
         return
       }
@@ -3157,6 +3294,11 @@ What assignment parameters??? */
       if (column.key === 'solutions_released' && +value) {
         warning = 'Students will be able to see the solutions right away, including for real time assignments set to ' +
           'show solutions automatically, and any individually hidden clicker solutions will be released too.'
+      }
+      if (column.key === 'shown' && changing.some(assignment => assignment.lms_assignment_id) && await canvasSyncEnabled(this.courseId)) {
+        warning = (warning ? warning + ' ' : '') + (+value
+          ? 'These assignments are synced with Canvas, so they will also be published in Canvas.'
+          : "These assignments are synced with Canvas, so they will also be unpublished in Canvas (Canvas doesn't allow this once students have submitted there; if so, ADAPT will tell you).")
       }
       if (column.key === 'students_can_view_assignment_statistics' && +value &&
         changing.some(assignment => !+assignment.show_scores)) {
@@ -3294,6 +3436,9 @@ What assignment parameters??? */
       return `${item.label}: ${item.text}. ${this.getReleaseBadgeAction(item)}`.trim()
     },
     async getReleaseBadgeConfirmation (assignment, key, release) {
+      if (key === 'shown' && !await confirmCanvasChanges(this, this.courseId, assignment, [shownChangeLine(release)])) {
+        return false
+      }
       // Same cases the Manual checkboxes ask about before changing anything.
       let message = ''
       if (key === 'show_scores' && !release && assignment.assessment_type !== 'delayed') {
@@ -3432,6 +3577,11 @@ What assignment parameters??? */
 
       this.prepareForm(this.form)
       console.log(this.form)
+      if (this.assignmentId && !await confirmCanvasChanges(this, this.courseId, this.originalAssignment,
+        canvasChangeLines(this.canvasSyncSnapshot, this.form))) {
+        this.savingAssignment = false
+        return false
+      }
       try {
         this.form.course_id = this.courseId
         if (this.form.assessment_type === 'clicker') {
@@ -3640,6 +3790,7 @@ What assignment parameters??? */
         this.isBetaCourse = this.course.is_beta_course
         this.lms = this.course.lms
         this.lmsError = this.course.lms_error
+        this.lmsReconnect = Boolean(this.course.lms_reconnect)
         const courseStartDate = this.$moment(this.course.start_date, 'YYYY-MM-DD')
         const november132023 = this.$moment('2023-11-13', 'YYYY-MM-DD')
         this.enableCanvasAPI = courseStartDate.isAfter(november132023)

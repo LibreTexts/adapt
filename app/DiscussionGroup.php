@@ -2,6 +2,7 @@
 
 namespace App;
 
+use App\Services\Canvas\CanvasGroupSync;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -28,13 +29,17 @@ class DiscussionGroup extends Model
             ->orderBy('id')
             ->first();
         if (!$discussion_group) {
-            $group = DiscussionGroup::select('group')
-                ->whereIn('assignment_id', $linked_assignment_ids)
-                ->where('question_id', $question_id)
-                ->groupBy('group')
-                ->orderByRaw('COUNT(*) ASC')
-                ->limit(1)
-                ->value('group');
+            //groups taken from a Canvas group set: the student's Canvas group, if they have one
+            $group = CanvasGroupSync::groupForStudent($assignment_id, $question_id, $user_id);
+            if (!$group) {
+                $group = DiscussionGroup::select('group')
+                    ->whereIn('assignment_id', $linked_assignment_ids)
+                    ->where('question_id', $question_id)
+                    ->groupBy('group')
+                    ->orderByRaw('COUNT(*) ASC')
+                    ->limit(1)
+                    ->value('group');
+            }
             if (!$group) {
                 $group = 1;
             }

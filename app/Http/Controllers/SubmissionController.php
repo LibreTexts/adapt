@@ -235,9 +235,10 @@ class SubmissionController extends Controller
                 ->where('user_id', $request->user()->id)
                 ->first();
             $user = $request->user();
-            if (!$user->central_identity_id){
+            //only Forge questions need the student's LibreOne ID (accounts added from the Canvas roster may have none)
+            if ($is_forge && !$user->central_identity_id) {
                 $response = $user->updateCentralIdentityId();
-                if ($response['type'] === 'error'){
+                if ($response['type'] === 'error') {
                     return $response;
                 }
             }
@@ -292,9 +293,12 @@ class SubmissionController extends Controller
             }
             return $response;
 
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             $h = new Handler(app());
             $h->report($e);
+            //never an empty answer: the page would show the question as closed
+            return ['type' => 'error',
+                'message' => 'There was an error checking whether you can submit.  Please try again or contact us for assistance.'];
         }
     }
 

@@ -540,7 +540,6 @@
               </b-form-row>
             </b-form-group>
             <b-form-group
-              v-if="!lms"
               id="source"
               label-cols-sm="4"
               label-cols-lg="3"
@@ -567,14 +566,19 @@
                   </b-tooltip>
                 </b-form-radio>
 
-                <b-form-radio name="source" value="x">
+                <b-form-radio name="source" value="x" :disabled="lms && form.source !== 'x'">
                   External
                   <QuestionCircleTooltip :id="'external'" />
                   <b-tooltip target="external"
                              delay="250"
                              triggers="hover focus"
                   >
-                    Use questions outside of ADAPT and manually input scores into the grade book
+                    <span v-if="lms">
+                      Not available in a course that uses an LMS. An external assignment has nothing for students to
+                      open, so its link in your LMS would lead to an empty page. For work done outside ADAPT, create the
+                      assignment in your LMS and enter the scores in its gradebook.
+                    </span>
+                    <span v-else>Use questions outside of ADAPT and manually input scores into the grade book</span>
                   </b-tooltip>
                 </b-form-radio>
               </b-form-radio-group>
@@ -1777,6 +1781,11 @@
           </div>
         </template>
         <b-card-text>
+          <b-alert v-if="lms" show variant="info" class="small">
+            ADAPT applies this late policy before it sends grades to your LMS. Please leave your LMS's own late and
+            missing-submission policies off (in Canvas: Course Settings → Grades → Late Policies). Otherwise students
+            could lose points twice for the same late work, or get a "missing" grade before ADAPT sends theirs.
+          </b-alert>
           <b-form-group label-cols-sm="4" label-cols-lg="3" label-for="late_policy">
             <template v-slot:label>
               Late Policy*

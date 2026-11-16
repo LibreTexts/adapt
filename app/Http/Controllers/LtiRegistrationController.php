@@ -44,6 +44,9 @@ class LtiRegistrationController extends Controller
             $data = $request->validated();
             $lti_registration->api_key = $data['api_key'];
             $lti_registration->api_secret = $data['api_secret'];
+            //the setup instructions include the two-way sync's scopes (CanvasSyncScopes.vue); if they were skipped,
+            //Canvas's first refusal marks the school not ready again (App\Services\Canvas\CanvasSyncPermission)
+            $lti_registration->canvas_sync_ready = 1;
             $lti_registration->save();
             Telegram::sendMessage([
                 'chat_id' => config('myconfig.telegram_channel_id'),
@@ -188,6 +191,8 @@ class LtiRegistrationController extends Controller
                     $ltiRegistration->client_id = trim($data['developer_key_id']);
                     $ltiRegistration->api_key = $data['api_key'];
                     $ltiRegistration->api_secret = $data['api_secret'];
+                    //see updateAPIKey
+                    $ltiRegistration->canvas_sync_ready = $data['api_key'] ? 1 : 0;
                     $ltiRegistration->key_set_url = 'https://canvas.instructure.com/api/lti/security/jwks';
                     $ltiRegistration->kid = '1';
                     $ltiRegistration->lti_key_id = 1;
