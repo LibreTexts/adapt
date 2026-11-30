@@ -1,6 +1,6 @@
 <html>
 <head>
-  <link href="{{ asset('assets/css/libretext.css?v=3') }}" rel="stylesheet">
+  <link href="{{ asset('assets/css/libretext.css?v=4') }}" rel="stylesheet">
   <script type="text/javascript"
           src="https://cdnjs.cloudflare.com/ajax/libs/iframe-resizer/4.2.11/iframeResizer.contentWindow.min.js"
   ></script>

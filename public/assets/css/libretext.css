@@ -40,3 +40,21 @@ img {
     height: auto;
 }
 
+
+/* Image alignment classes set by the question editor (CKEditor image2_alignClasses).
+   Keep in sync with resources/sass/_custom.scss. */
+.image-align-left {
+    float: left;
+}
+
+.image-align-right {
+    float: right;
+}
+
+.image-align-center {
+    text-align: center;
+}
+
+.image-align-center > figure {
+    display: inline-block;
+}
