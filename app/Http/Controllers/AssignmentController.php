@@ -2244,6 +2244,12 @@ class AssignmentController extends Controller
     {
 
         $response['type'] = 'error';
+        //same access as the grader page itself (GradingController@index): instructors/co-instructors and graders of the course
+        $authorized = Gate::inspect('viewAssignmentFilesByAssignment', [new SubmissionFile(), $assignment, 0]);
+        if (!$authorized->allowed()) {
+            $response['message'] = $authorized->message();
+            return $response;
+        }
         try {
             $assignment = Assignment::find($assignment->id);
             $sections = [];
@@ -2299,6 +2305,9 @@ class AssignmentController extends Controller
                 $question_id = $question->question_id;
                 $solution['solution_file_url'] = $uploaded_solutions_by_question_id[$question_id]['solution_file_url'] ?? false;
                 $solution['solution_text'] = $uploaded_solutions_by_question_id[$question_id]['solution_text'] ?? false;
+                //'q' (a file) or 'audio' for uploaded solutions; solution_type below is 'q' for both
+                $solution['uploaded_solution_type'] = $uploaded_solutions_by_question_id[$question_id]['solution_type'] ?? null;
+                $solution['original_filename'] = $uploaded_solutions_by_question_id[$question_id]['original_filename'] ?? null;
                 $solution['solution_type'] = null;
                 if ($in_code_solution = $webwork->inCodeSolution($questions_by_id[$question_id])) {
                     $questions_by_id[$question_id]->solution_html = $in_code_solution;

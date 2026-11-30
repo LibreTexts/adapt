@@ -1281,6 +1281,12 @@
                         </div>
                       </b-card-text>
                     </b-card>
+                    <GraderSolutionCard
+                      v-if="solutions.length && solutions[0] && !isDiscussIt"
+                      :key="`grader-solution-${questionView}`"
+                      :solution="solutions[0]"
+                      :question-id="questionView"
+                    />
                     <div
                       v-if="isForge"
                       class="mt-2"
@@ -1955,6 +1961,7 @@ import { fixCKEditor } from '~/helpers/accessibility/fixCKEditor'
 import { fixInvalid } from '~/helpers/accessibility/FixInvalid'
 import AllFormErrors from '~/components/AllFormErrors'
 import SolutionFileHtml from '../../components/SolutionFileHtml'
+import GraderSolutionCard from '../../components/GraderSolutionCard'
 import Report from '../../components/Report.vue'
 import ModalOverrideSubmissionScore from '../../components/ModalOverrideSubmissionScore.vue'
 import { h5pOnLoadCssUpdates, webworkOnLoadCssUpdates, applyWarningsVisibility } from '~/helpers/CSSUpdates'
@@ -1994,6 +2001,7 @@ export default {
     ModalOverrideSubmissionScore,
     Report,
     SolutionFileHtml,
+    GraderSolutionCard,
     Loading,
     ToggleButton,
     ckeditor: CKEditor.component,

@@ -517,6 +517,8 @@ export default {
   },
   beforeDestroy () {
     window.removeEventListener('message', this.hotKeys)
+    // added in created(); remove it too so destroyed viewers stop handling messages
+    window.removeEventListener('message', this.receiveMessage)
   },
   mounted () {
     // this.qtiJsonCacheKey = uuidv4()
