@@ -109,6 +109,30 @@ class SubmissionFile extends Model
     }
 
     /**
+     * When the student submitted their open-ended file or text, formatted in the viewer's time zone.
+     * Only file ('q') and text submissions get a timestamp; other row types (e.g. grader-created
+     * "no upload" rows, whose date_submitted is really the grading time) return null.
+     *
+     * @param object|null $question_file a submission_files row
+     * @param string|null $time_zone
+     * @return string|null
+     */
+    public
+    function formattedSubmittedAt($question_file, ?string $time_zone): ?string
+    {
+        if (!$question_file
+            || empty($question_file->date_submitted)
+            || empty($question_file->submission)
+            || !in_array($question_file->type, ['q', 'text'])) {
+            return null;
+        }
+        return $this->convertUTCMysqlFormattedDateToHumanReadableLocalDateAndTime(
+            Carbon::parse($question_file->date_submitted)->format('Y-m-d H:i:s'),
+            $time_zone ?: 'UTC',
+            'M j, Y \a\t g:i:s a T');
+    }
+
+    /**
      * @param $file
      * @return string
      */
@@ -279,6 +303,7 @@ class SubmissionFile extends Model
                 $all_info['order'] = $question->order;
                 $all_info['pasted_content'] = $pasted_content;
                 $all_info['end_page'] = $questionFilesByUser[$question->question_id][$user->id]->end_page ?? null;
+                $all_info['submitted_at'] = $this->formattedSubmittedAt($questionFilesByUser[$question->question_id][$user->id] ?? null, Auth::user()->time_zone);
                 $all_info['submission_status'] = $this->submissionStatus($all_info);
                 $user_and_submission_file_info[$question->question_id][$key] = $all_info;
 

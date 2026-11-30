@@ -1328,6 +1328,12 @@
                               Email: {{ grading[currentStudentPage - 1]['student']['email'] }}
                             </b-tooltip>
                           </h2>
+                          <div v-if="grading[currentStudentPage - 1]['open_ended_submission']
+                                 && grading[currentStudentPage - 1]['open_ended_submission']['submitted_at']"
+                               class="submission-timestamp"
+                          >
+                            <small>Submitted {{ grading[currentStudentPage - 1]['open_ended_submission']['submitted_at'] }}</small>
+                          </div>
                           <div v-if="grading[currentStudentPage - 1]['last_graded']">
                             <small>Updated {{ grading[currentStudentPage - 1]['last_graded'] }}</small>
                           </div>
