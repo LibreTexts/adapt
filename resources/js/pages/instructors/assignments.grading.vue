@@ -2442,7 +2442,8 @@ export default {
         if (data.type === 'error') {
           this.$noty.error(data.message)
         } else {
-          this.canSubmitWork = data.can_submit_work
+          // shown when the question allows submitted work, or the student already has work/a pending score there
+          this.canSubmitWork = data.show_submitted_work
           if (this.canSubmitWork) {
             this.submittedWork = data.submitted_work
           }

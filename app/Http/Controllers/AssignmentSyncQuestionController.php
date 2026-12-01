@@ -17,6 +17,7 @@ use App\ForgeSettings;
 use App\Helpers\DynamicRubric;
 use App\Helpers\DynamicRubricEditor;
 use App\Helpers\Helper;
+use App\Helpers\SubmittedWorkScope;
 use App\Helpers\RubricEditPermission;
 use App\Helpers\RubricHelper;
 use App\Http\Requests\CustomTimeToSubmitRequest;
@@ -3180,6 +3181,8 @@ class AssignmentSyncQuestionController extends Controller
 
             $response['type'] = 'success';
             $response['message'] = "The open-ended submission type has been updated.";
+            //the type can move the question into or out of the kinds of questions Submit Work applies to
+            $response['can_submit_work'] = (int)SubmittedWorkScope::forQuestion($assignment, $question->id);
             if ($assignment->assessment_type !== 'delayed' && !($data['open_ended_submission_type'] === 0 || $data['open_ended_submission_type'] === 'no submission, manual grading')) {
                 $response['message'] = "You are requesting that your students submit an open-ended response in a <strong>real time assignment</strong>.<br><br>This is not recommended.";
             }
@@ -4280,12 +4283,10 @@ class AssignmentSyncQuestionController extends Controller
 
                 $assignment->questions[$key]['question_editor_name'] = $question_editor_names_by_question_editor_user_id[$question->question_editor_user_id] ?? 'None provided';
 
-                $assignment->questions[$key]['can_submit_work'] =
-                    $assignment->can_submit_work &&
-                    isset($assignment_questions_by_question_id[$question->id]->can_submit_work_override) &&
-                    $assignment_questions_by_question_id[$question->id]->can_submit_work_override !== null
-                        ? $assignment_questions_by_question_id[$question->id]->can_submit_work_override
-                        : $assignment->can_submit_work;
+                $assignment->questions[$key]['can_submit_work'] = (int)SubmittedWorkScope::questionCanSubmitWork($assignment,
+                    $question->technology,
+                    $assignment_questions_by_question_id[$question->id]->open_ended_submission_type ?? null,
+                    $assignment_questions_by_question_id[$question->id]->can_submit_work_override ?? null);
                 $assignment->questions[$key]['question_revision_id'] = isset($question_revisions_by_question_id[$question->id]) ? $question_revisions_by_question_id[$question->id]->id : null;
                 $assignment->questions[$key]['question_revision_number'] = isset($question_revisions_by_question_id[$question->id]) ? $question_revisions_by_question_id[$question->id]->revision_number : null;
                 $assignment->questions[$key]['question_revision_id_latest'] = $latest_question_revisions_by_question_id[$question->id] ?? null;

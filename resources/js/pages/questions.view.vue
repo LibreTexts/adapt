@@ -2510,7 +2510,6 @@
               <b-row
                 v-if="questions
                   && questions[currentPage-1]
-                  && !isOpenEnded
                   && !isFormative
                   && !isDiscussIt()
                   && assignmentCanSubmitWork
@@ -5423,16 +5422,17 @@ export default {
       this.questions[this.currentPage - 1].submitted_work = data.submittedWorkUrl ? data.submittedWorkUrl : ''
       this.questions[this.currentPage - 1].submitted_work_at = data.submittedWorkAt ? data.submittedWorkAt : ''
     },
-    async updateCanSubmitWorkOverride () {
-      const newValue = 1 - this.questions[this.currentPage - 1].can_submit_work
+    async updateCanSubmitWorkOverride (value) {
+      // use the value the radio group emits so this doesn't depend on whether v-model has updated yet
+      const question = this.questions[this.currentPage - 1]
+      const newValue = +value
+      const previousValue = 1 - newValue
       try {
-        const { data } = await axios.patch(`/api/assignments/${this.assignmentId}/questions/${this.questions[this.currentPage - 1].id}/can-submit-work-override/${newValue}`)
+        const { data } = await axios.patch(`/api/assignments/${this.assignmentId}/questions/${question.id}/can-submit-work-override/${newValue}`)
         this.$noty[data.type](data.message)
-        if (data.type === 'error') {
-          this.questions[this.currentPage - 1].can_submit_work = 1 - this.questions[this.currentPage - 1].can_submit_work
-        }
+        question.can_submit_work = data.type === 'error' ? previousValue : newValue
       } catch (error) {
-        this.questions[this.currentPage - 1].can_submit_work = 1 - this.questions[this.currentPage - 1].can_submit_work
+        question.can_submit_work = previousValue
       }
     },
     addHintHeader () {
@@ -7158,6 +7158,10 @@ export default {
         this.$noty[data.type](data.message)
         if (data.type === 'success') {
           this.questions[this.currentPage - 1].open_ended_submission_type = this.openEndedSubmissionType
+          if (data.can_submit_work !== undefined) {
+            // the new type may change whether Submit Work applies to this question
+            this.questions[this.currentPage - 1].can_submit_work = data.can_submit_work
+          }
         } else {
           this.openEndedSubmissionType = this.originalOpenEndedSubmissionType
         }

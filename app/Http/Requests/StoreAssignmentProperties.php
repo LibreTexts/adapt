@@ -21,6 +21,7 @@ use App\Rules\IsValidAssesmentTypeForScoringType;
 use App\Rules\SubmittedWorkFormatRule;
 use App\Rules\TimeLimitCannotBeChangedOnceStarted;
 use Illuminate\Foundation\Http\FormRequest;
+use App\Helpers\SubmittedWorkScope;
 use Illuminate\Validation\Rule;
 
 
@@ -87,6 +88,8 @@ class StoreAssignmentProperties extends FormRequest
                 if ($this->can_submit_work) {
                     $rules['submitted_work_format'] = ['required', new SubmittedWorkFormatRule()];
                     $rules['submitted_work_policy'] = ['required', Rule::in('optional', 'required with auto-approval', 'required with manual approval')];
+                    $rules['submitted_work_question_types'] = ['required', 'array', 'min:1'];
+                    $rules['submitted_work_question_types.*'] = [Rule::in(SubmittedWorkScope::QUESTION_TYPES)];
                 }
                 $auto_releases = ['auto_release_shown',
                     'auto_release_show_scores',

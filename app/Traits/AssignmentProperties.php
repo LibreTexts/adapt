@@ -9,6 +9,7 @@ use App\AssignToGroup;
 use App\AssignToTiming;
 use App\AssignToUser;
 use App\Helpers\Helper;
+use App\Helpers\SubmittedWorkScope;
 use App\Http\Requests\StoreAssignmentProperties;
 use App\Section;
 use App\User;
@@ -202,6 +203,8 @@ trait AssignmentProperties
             'can_view_hint' =>$request->can_view_hint,
             'can_submit_work' =>$request->can_submit_work,
             'submitted_work_format' =>+$request->can_submit_work ? json_encode($request->submitted_work_format) : null,
+            'submitted_work_policy' => +$request->can_submit_work ? $request->submitted_work_policy : null,
+            'submitted_work_question_types' => +$request->can_submit_work ? json_encode(array_values($request->submitted_work_question_types ?? SubmittedWorkScope::QUESTION_TYPES)) : null,
             'hint_penalty' => $this->getHintPenalty($request),
             'algorithmic' => $this->getAlgorithmic($request),
             'solutions_availability' => $this->getSolutionsAvailability($request),

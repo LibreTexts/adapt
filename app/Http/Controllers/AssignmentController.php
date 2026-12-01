@@ -19,6 +19,7 @@ use App\Course;
 use App\Exceptions\Handler;
 use App\Extension;
 use App\Helpers\Helper;
+use App\Helpers\SubmittedWorkScope;
 use App\Jobs\ProcessCanvasAssignmentSync;
 use App\Jobs\ProcessCanvasRubricPassback;
 use App\Helpers\RubricHelper;
@@ -2109,6 +2110,7 @@ class AssignmentController extends Controller
                 'can_submit_work' => $assignment->can_submit_work,
                 'submitted_work_format' => $assignment->submitted_work_format ? json_decode($assignment->submitted_work_format) : [],
                 'submitted_work_policy' => $assignment->submitted_work_policy,
+                'submitted_work_question_types' => SubmittedWorkScope::assignmentQuestionTypes($assignment),
                 'hint_penalty' => $assignment->hint_penalty,
                 'file_upload_mode' => $assignment->file_upload_mode,
                 'has_submissions_or_file_submissions' => $assignment->hasNonFakeStudentFileOrQuestionSubmissions(),

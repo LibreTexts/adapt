@@ -6,6 +6,7 @@ use App\Assignment;
 use App\Exceptions\Handler;
 use App\Grader;
 use App\Helpers\Helper;
+use App\Helpers\SubmittedWorkScope;
 use App\Question;
 use App\Score;
 use App\Submission;
@@ -58,7 +59,10 @@ class SubmittedWorkController extends Controller
                 ->where('question_id', $question->id)
                 ->first();
             $pending_score = $submitted_work_pending_score ? $submitted_work_pending_score->score : null;
-            $response['can_submit_work'] = $assignment->can_submit_work;
+            $response['can_submit_work'] = (int)SubmittedWorkScope::forQuestion($assignment, $question->id);
+            //also show the grader existing work/pending scores on questions where submitting work is now off
+            //(e.g. turned off after students submitted), so they can still be reviewed and approved
+            $response['show_submitted_work'] = (int)($response['can_submit_work'] || $submitted_work || $pending_score !== null);
             $response['submitted_work'] = $submitted_work
                 ? ['url' => Storage::disk('s3')->temporaryUrl("submitted-work/{$assignment->id}/{$submitted_work->submitted_work}", now()->addDay()),
                     'format' => $submitted_work->format,
@@ -171,6 +175,10 @@ class SubmittedWorkController extends Controller
             $authorized = Gate::inspect('store', [$submittedWork, $assignment]);
             if (!$authorized->allowed()) {
                 $response['message'] = $authorized->message();
+                return $response;
+            }
+            if (!SubmittedWorkScope::forQuestion($assignment, $question->id)) {
+                $response['message'] = "Submitting work is not enabled for this question.";
                 return $response;
             }
             $submitted_work_exists = Storage::disk('s3')->exists("$submitted_work");

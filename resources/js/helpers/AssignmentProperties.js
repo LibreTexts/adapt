@@ -18,6 +18,42 @@ export const defaultFlashcardSettings = {
 // or one PDF for multiple questions, so delayed assignments are always 'both'.
 export const fileUploadMode = 'both'
 
+// Secondary Approval applies to these kinds of questions (see app/Helpers/SubmittedWorkScope.php)
+export const submittedWorkQuestionTypeOptions = [
+  {
+    value: 'auto_graded',
+    text: 'Auto-graded only',
+    description: 'Questions with an auto-graded part (for example WeBWorK, IMathAS, H5P or native) and no open-ended submission.'
+  },
+  {
+    value: 'open_ended',
+    text: 'Open-ended only',
+    description: 'Questions with an open-ended submission (file, text or audio) and no auto-graded part.'
+  },
+  {
+    value: 'auto_graded_and_open_ended',
+    text: 'Auto-graded + open-ended',
+    description: 'Questions with both an auto-graded part and an open-ended submission.'
+  }
+]
+
+export function allSubmittedWorkQuestionTypes () {
+  return submittedWorkQuestionTypeOptions.map(option => option.value)
+}
+
+// Stored as JSON (or null, meaning all types) on assignments and templates
+export function parseSubmittedWorkQuestionTypes (value) {
+  let types = value
+  if (typeof types === 'string') {
+    try {
+      types = JSON.parse(types)
+    } catch (error) {
+      types = null
+    }
+  }
+  return Array.isArray(types) ? types : allSubmittedWorkQuestionTypes()
+}
+
 export const assignmentForm = new Form({
   name: '',
   assign_tos: [],
@@ -26,6 +62,7 @@ export const assignmentForm = new Form({
   assignment_group_id: null,
   default_open_ended_submission_type: 0,
   can_submit_work: 0,
+  submitted_work_question_types: allSubmittedWorkQuestionTypes(),
   can_contact_instructor_auto_graded: 'never',
   default_completion_scoring_mode: '100% for either',
   completion_split_auto_graded_percentage: '50',
@@ -176,6 +213,7 @@ export async function initAddAssignment (form, courseId, assignmentGroups, noty,
   form.can_submit_work = 0
   form.submitted_work_policy = 'optional'
   form.submitted_work_format = []
+  form.submitted_work_question_types = allSubmittedWorkQuestionTypes()
   form.can_contact_instructor_auto_graded = 'always'
   form.late_deduction_percent = null
   form.late_deduction_applied_once = 1
@@ -225,6 +263,7 @@ export async function editAssignmentProperties (assignmentProperties, vm) {
   vm.form.can_submit_work = assignmentProperties.can_submit_work
   vm.form.submitted_work_format = assignmentProperties.can_submit_work ? JSON.parse(assignmentProperties.submitted_work_format) : []
   vm.form.submitted_work_policy = assignmentProperties.submitted_work_policy
+  vm.form.submitted_work_question_types = parseSubmittedWorkQuestionTypes(assignmentProperties.submitted_work_question_types)
   vm.form.can_contact_instructor_auto_graded = assignmentProperties.can_contact_instructor_auto_graded
   // auto-release
   vm.form.auto_release_shown = assignmentProperties.auto_release_shown

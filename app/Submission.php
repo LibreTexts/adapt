@@ -5,6 +5,7 @@ namespace App;
 
 use App\Exceptions\Handler;
 use App\Helpers\Helper;
+use App\Helpers\SubmittedWorkScope;
 use App\Traits\JWT;
 use DOMDocument;
 use \Exception;
@@ -965,15 +966,12 @@ class Submission extends Model
                 'can_submit_work_override')
             ->first();
 
-        // Same rule as AssignmentSyncQuestionController: a per-question override only
-        // applies when the assignment allows submitted work. Without this, a question set
+        // Assignment setting + which kinds of questions it applies to + per-question override
+        // (see SubmittedWorkScope). A per-question override only applies when the assignment allows submitted work. Without this, a question set
         // to "cannot submit work" still nagged students to submit work and, under a
         // "required" policy, had its score moved to pending (showing 0 points) forever.
-        $question_can_submit_work = $assignment->can_submit_work
-        && $assignment_question
-        && $assignment_question->can_submit_work_override !== null
-            ? (bool)$assignment_question->can_submit_work_override
-            : (bool)$assignment->can_submit_work;
+        $question_can_submit_work = $assignment_question
+            && SubmittedWorkScope::forQuestion($assignment, (int)$data['question_id']);
 
         $gave_up = DB::table('can_give_ups')
             ->where('question_id', $data['question_id'])

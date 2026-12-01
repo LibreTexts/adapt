@@ -1363,6 +1363,55 @@
             v-show="+form.can_submit_work"
             label-cols-sm="4"
             label-cols-lg="3"
+            label-for="submitted_work_question_types"
+          >
+            <template v-slot:label>
+              Applies To*
+              <QuestionCircleTooltip id="submitted_work_question_types_tooltip" />
+              <b-tooltip target="submitted_work_question_types_tooltip" delay="250" triggers="hover focus">
+                The kinds of questions where students can submit work. You can still turn it on or off for an
+                individual question when viewing the question.
+              </b-tooltip>
+            </template>
+            <!-- checks/unchecks the three below; partly checked when only some are -->
+            <b-form-checkbox
+              id="submitted_work_question_types_all"
+              :checked="allSubmittedWorkQuestionTypesSelected"
+              :indeterminate="someSubmittedWorkQuestionTypesSelected"
+              @change="selectAllSubmittedWorkQuestionTypes"
+            >
+              All questions
+            </b-form-checkbox>
+            <b-form-checkbox-group
+              id="submitted_work_question_types"
+              v-model="form.submitted_work_question_types"
+              name="submitted_work_question_types"
+              class="ml-4"
+              stacked
+              @change="form.errors.clear('submitted_work_question_types')"
+            >
+              <b-form-checkbox
+                v-for="option in submittedWorkQuestionTypeOptions"
+                :key="`submitted-work-question-type-${option.value}`"
+                :value="option.value"
+              >
+                {{ option.text }}
+                <QuestionCircleTooltip :id="`submitted-work-question-type-tooltip-${option.value}`" />
+                <b-tooltip :target="`submitted-work-question-type-tooltip-${option.value}`"
+                           placement="right"
+                           delay="250"
+                           triggers="hover focus"
+                >
+                  {{ option.description }}
+                </b-tooltip>
+              </b-form-checkbox>
+            </b-form-checkbox-group>
+            <ErrorMessage :message="form.errors.get('submitted_work_question_types')" />
+          </b-form-group>
+          <b-form-group
+            v-show="+form.can_submit_work"
+            label-cols-sm="4"
+            label-cols-lg="3"
             label-for="submitted_work_policy"
             label="Submitted Work Policy*"
           >
@@ -2141,7 +2190,11 @@ import { isLocked, getAssignments, isLockedMessage } from '~/helpers/Assignments
 import 'vue-loading-overlay/dist/vue-loading.css'
 import CKEditor from 'ckeditor4-vue'
 import AutoRelease from './AutoRelease.vue'
-import { defaultAssignTos, getAssignmentTemplateOptions } from '~/helpers/AssignmentProperties'
+import {
+  defaultAssignTos,
+  getAssignmentTemplateOptions,
+  submittedWorkQuestionTypeOptions
+} from '~/helpers/AssignmentProperties'
 import { updateCompletionSplitOpenEndedSubmissionPercentage } from '~/helpers/CompletionScoringMode'
 import AllFormErrors from '~/components/AllFormErrors'
 import ConsultInsight from '~/components/ConsultInsight'
@@ -2212,6 +2265,7 @@ export default {
     anonymousUsers: { type: Boolean, default: false }
   },
   data: () => ({
+    submittedWorkQuestionTypeOptions: submittedWorkQuestionTypeOptions,
     delayedShowSolutionsAvailabilityType: '',
     submittedWorkFormat: [
       { item: 'file', name: 'File' },
@@ -2279,6 +2333,14 @@ export default {
     assignToGroups: []
   }),
   computed: {
+    allSubmittedWorkQuestionTypesSelected () {
+      const selected = this.form.submitted_work_question_types || []
+      return submittedWorkQuestionTypeOptions.every(option => selected.includes(option.value))
+    },
+    someSubmittedWorkQuestionTypesSelected () {
+      const selected = this.form.submitted_work_question_types || []
+      return selected.length > 0 && !this.allSubmittedWorkQuestionTypesSelected
+    },
     ...mapGetters({
       user: 'auth/user'
     }),
@@ -2371,6 +2433,10 @@ export default {
     this.fixDatePickerAccessibilityForDates()
   },
   methods: {
+    selectAllSubmittedWorkQuestionTypes (checked) {
+      this.form.submitted_work_question_types = checked ? submittedWorkQuestionTypeOptions.map(option => option.value) : []
+      this.form.errors.clear('submitted_work_question_types')
+    },
     isLocked,
     getHeaderHtml (title) {
       return `<h2 class="h7 m-0">${title}</h2>`
