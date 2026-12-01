@@ -40,7 +40,7 @@
     </div>
     <b-alert v-if="user.role === 2
                && ['multiple_choice','select_choice'].includes(questionType)
-               && JSON.parse(qtiJson).randomizeOrder === 'no'"
+               && String(JSON.parse(qtiJson).randomizeOrder).toLowerCase() === 'no'"
              show
              variant="info"
     >

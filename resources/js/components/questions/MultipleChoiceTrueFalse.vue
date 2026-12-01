@@ -264,7 +264,9 @@ export default {
       this.translateTrueFalse(this.trueFalseLanguage)
     }
     if (this.qtiJson.questionType === 'multiple_choice') {
-      this.randomizeOrder = this.qtiJson.randomizeOrder || !this.qtiJson.randomizeOrder ? 'yes' : 'no' // in case it wasn't defined
+      // Keep the saved choice; default to 'yes' only when it was never set
+      const savedRandomizeOrder = String(this.qtiJson.randomizeOrder || '').toLowerCase()
+      this.randomizeOrder = ['yes', 'no'].includes(savedRandomizeOrder) ? savedRandomizeOrder : 'yes'
       this.qtiJson.randomizeOrder = this.randomizeOrder
     }
     this.typesetMath()

@@ -28,7 +28,7 @@ class fixMultipleChoiceQuestions extends Command
      *
      * @var string
      */
-    protected $description = 'For a course\'s multiple_choice questions: sets randomizeOrder to "No" and centers every <img> found anywhere in the qti_json, then deletes seeds for every assignment that gets touched';
+    protected $description = 'For a course\'s multiple_choice questions: sets randomizeOrder to "no" and centers every <img> found anywhere in the qti_json, then deletes seeds for every assignment that gets touched';
 
     private const IMAGE_ALIGN_CLASS = 'image-align-center';
 
@@ -296,7 +296,7 @@ class fixMultipleChoiceQuestions extends Command
     }
 
     /**
-     * Decode qti_json, force randomizeOrder to "No", center every <img> found anywhere in the
+     * Decode qti_json, force randomizeOrder to "no", center every <img> found anywhere in the
      * payload (prompt, answer choices, feedback, etc.), and re-encode.
      *
      * Returns null if the json is empty or can't be decoded, so callers can skip it safely.
@@ -315,7 +315,7 @@ class fixMultipleChoiceQuestions extends Command
             return null;
         }
 
-        $decoded['randomizeOrder'] = 'No';
+        $decoded['randomizeOrder'] = 'no';
 
         $imagesCentered = 0;
         $decoded = $this->centerAllImages($decoded, $imagesCentered);
