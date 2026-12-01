@@ -98,7 +98,7 @@ class GradingSubmissionTimestampTest extends TestCase
     {
         $this->addSubmissionFile($this->student);
         $grading = $this->gradingFor($this->instructor, $this->student);
-        $this->assertEquals('Nov 30, 2026 at 1:04:36 pm PST', $grading['open_ended_submission']['submitted_at']);
+        $this->assertEquals('11/30/26 at 1:04:36 pm PST', $grading['open_ended_submission']['submitted_at']);
     }
 
     #[Test]
@@ -106,7 +106,7 @@ class GradingSubmissionTimestampTest extends TestCase
     {
         $this->addSubmissionFile($this->student);
         $grading = $this->gradingFor($this->grader, $this->student);
-        $this->assertEquals('Nov 30, 2026 at 4:04:36 pm EST', $grading['open_ended_submission']['submitted_at']);
+        $this->assertEquals('11/30/26 at 4:04:36 pm EST', $grading['open_ended_submission']['submitted_at']);
     }
 
     #[Test]
@@ -116,7 +116,7 @@ class GradingSubmissionTimestampTest extends TestCase
         DB::table('enrollments')->where('user_id', $this->other_student->id)->delete();
         $this->addSubmissionFile($this->student);
         $grading = $this->gradingFor($this->instructor, $this->student);
-        $this->assertEquals('Nov 30, 2026 at 1:04:36 pm PST', $grading['open_ended_submission']['submitted_at']);
+        $this->assertEquals('11/30/26 at 1:04:36 pm PST', $grading['open_ended_submission']['submitted_at']);
     }
 
     #[Test]
@@ -124,9 +124,9 @@ class GradingSubmissionTimestampTest extends TestCase
     {
         $this->addSubmissionFile($this->student);
         $this->addSubmissionFile($this->other_student, ['date_submitted' => '2026-07-04 16:00:00']);
-        $this->assertEquals('Nov 30, 2026 at 1:04:36 pm PST',
+        $this->assertEquals('11/30/26 at 1:04:36 pm PST',
             $this->gradingFor($this->instructor, $this->student)['open_ended_submission']['submitted_at']);
-        $this->assertEquals('Jul 4, 2026 at 9:00:00 am PDT',
+        $this->assertEquals('7/4/26 at 9:00:00 am PDT',
             $this->gradingFor($this->instructor, $this->other_student)['open_ended_submission']['submitted_at']);
     }
 
@@ -151,7 +151,7 @@ class GradingSubmissionTimestampTest extends TestCase
     {
         $this->addSubmissionFile($this->student, ['type' => 'text', 'submission' => 'some-text-file.html', 'original_filename' => '']);
         $grading = $this->gradingFor($this->instructor, $this->student);
-        $this->assertEquals('Nov 30, 2026 at 1:04:36 pm PST', $grading['open_ended_submission']['submitted_at']);
+        $this->assertEquals('11/30/26 at 1:04:36 pm PST', $grading['open_ended_submission']['submitted_at']);
     }
 
     #[Test]
@@ -167,7 +167,7 @@ class GradingSubmissionTimestampTest extends TestCase
     public function formatted_submitted_at_falls_back_to_utc_without_a_time_zone()
     {
         $row = (object)['type' => 'q', 'submission' => 'fake.pdf', 'date_submitted' => '2026-11-30 21:04:36'];
-        $this->assertEquals('Nov 30, 2026 at 9:04:36 pm UTC', (new SubmissionFile())->formattedSubmittedAt($row, null));
+        $this->assertEquals('11/30/26 at 9:04:36 pm UTC', (new SubmissionFile())->formattedSubmittedAt($row, null));
     }
 
     #[Test]
@@ -178,6 +178,6 @@ class GradingSubmissionTimestampTest extends TestCase
         $this->actingAs($outsider)
             ->getJson("/api/grading/{$this->assignment->id}/{$this->question->id}/0/allStudents")
             ->assertJson(['type' => 'error'])
-            ->assertJsonMissing(['submitted_at' => 'Nov 30, 2026 at 1:04:36 pm PST']);
+            ->assertJsonMissing(['submitted_at' => '11/30/26 at 1:04:36 pm PST']);
     }
 }

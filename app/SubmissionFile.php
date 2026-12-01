@@ -129,7 +129,7 @@ class SubmissionFile extends Model
         return $this->convertUTCMysqlFormattedDateToHumanReadableLocalDateAndTime(
             Carbon::parse($question_file->date_submitted)->format('Y-m-d H:i:s'),
             $time_zone ?: 'UTC',
-            'M j, Y \a\t g:i:s a T');
+            'n/j/y \a\t g:i:s a T');
     }
 
     /**
