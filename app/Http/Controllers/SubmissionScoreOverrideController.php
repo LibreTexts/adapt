@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Assignment;
 use App\Exceptions\Handler;
 use App\Http\Requests\SubmissionScoreOverrideRequest;
+use App\Question;
 use App\Score;
 use App\SubmissionScoreOverride;
+use App\User;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -75,5 +78,47 @@ class SubmissionScoreOverrideController extends Controller
         }
         return $response;
 
+    }
+
+    /**
+     * Removes a student's override for a question, so their own score (for example, their rubric score) counts again.
+     *
+     * @param Assignment $assignment
+     * @param Question $question
+     * @param User $studentUser
+     * @param SubmissionScoreOverride $submissionScoreOverride
+     * @param Score $score
+     * @return array
+     * @throws Exception
+     */
+    public function destroy(Assignment              $assignment,
+                            Question                $question,
+                            User                    $studentUser,
+                            SubmissionScoreOverride $submissionScoreOverride,
+                            Score                   $score): array
+    {
+        $response['type'] = 'error';
+        $authorized = Gate::inspect('update', [$submissionScoreOverride, $assignment->id, $studentUser->id]);
+        if (!$authorized->allowed()) {
+            $response['message'] = $authorized->message();
+            return $response;
+        }
+        try {
+            DB::beginTransaction();
+            $submissionScoreOverride->where('assignment_id', $assignment->id)
+                ->where('question_id', $question->id)
+                ->where('user_id', $studentUser->id)
+                ->delete();
+            $score->updateAssignmentScore($studentUser->id, $assignment->id, true);
+            DB::commit();
+            $response['type'] = 'success';
+            $response['message'] = "The override for $studentUser->first_name $studentUser->last_name has been removed.";
+        } catch (Exception $e) {
+            DB::rollback();
+            $h = new Handler(app());
+            $h->report($e);
+            $response['message'] = "There was an error removing this override.  Please try again or contact us for assistance.";
+        }
+        return $response;
     }
 }

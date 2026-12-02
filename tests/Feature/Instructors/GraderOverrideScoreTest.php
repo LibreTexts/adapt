@@ -248,4 +248,84 @@ class GraderOverrideScoreTest extends TestCase
         $this->assertNull($this->enteredBy());
         $this->assertEquals('5', $this->overrideShownInGrader($this->question_10, $this->student));
     }
+
+    /************************ removing an override ************************/
+
+    private function removeOverride(User $user, User $student)
+    {
+        return $this->actingAs($user)
+            ->deleteJson("/api/submission-score-overrides/{$this->assignment->id}/{$this->question_10->id}/$student->id");
+    }
+
+    private function rubricScoreAndOverride(): void
+    {
+        //the student's own (rubric) score is 5; the override of 10 replaces it
+        DB::table('submission_files')->insert([
+            'type' => 'q',
+            'user_id' => $this->student->id,
+            'assignment_id' => $this->assignment->id,
+            'question_id' => $this->question_10->id,
+            'submission' => 'fake_1.pdf',
+            'original_filename' => 'orig_fake_1.pdf',
+            'date_submitted' => now(),
+            'score' => 5,
+            'created_at' => now(),
+            'updated_at' => now()]);
+        $this->changeScore($this->instructor, $this->student, '10')->assertJson(['type' => 'success']);
+    }
+
+    private function assignmentTotal(): float
+    {
+        return (float)DB::table('scores')
+            ->where('assignment_id', $this->assignment->id)
+            ->where('user_id', $this->student->id)
+            ->value('score');
+    }
+
+    #[Test]
+    public function a_grader_can_remove_an_override_and_the_rubric_score_counts_again()
+    {
+        $this->rubricScoreAndOverride();
+        $this->assertEquals(10, $this->assignmentTotal());
+
+        $this->removeOverride($this->grader(), $this->student)
+            ->assertJson(['type' => 'success', 'message' => 'The override for Valentine Lee has been removed.']);
+        $this->assertNull($this->overrideSaved());
+        $this->assertEquals(5, $this->assignmentTotal());
+        $this->assertNull($this->overrideShownInGrader($this->question_10, $this->student));
+    }
+
+    #[Test]
+    public function removing_one_override_leaves_the_students_other_overrides()
+    {
+        $this->override($this->student, $this->question_1, '7');
+        $this->rubricScoreAndOverride();
+        $this->removeOverride($this->instructor, $this->student)->assertJson(['type' => 'success']);
+        $this->assertEquals('7', $this->overrideShownInGrader($this->question_1, $this->student));
+    }
+
+    #[Test]
+    public function a_blocked_grader_or_another_courses_instructor_cannot_remove_an_override()
+    {
+        $this->rubricScoreAndOverride();
+        $blocked_grader = $this->grader();
+        DB::table('assignment_grader_access')->insert([
+            'assignment_id' => $this->assignment->id,
+            'user_id' => $blocked_grader->id,
+            'access_level' => 0,
+            'created_at' => now(),
+            'updated_at' => now()]);
+        foreach ([$blocked_grader, factory(User::class)->create()] as $user) {
+            $this->removeOverride($user, $this->student)
+                ->assertJson(['type' => 'error', 'message' => 'You are not allowed to change scores for this assignment.']);
+        }
+        $this->assertEquals('10', $this->overrideSaved());
+    }
+
+    #[Test]
+    public function removing_an_override_that_is_not_there_is_harmless()
+    {
+        $this->removeOverride($this->instructor, $this->student)->assertJson(['type' => 'success']);
+        $this->assertNull($this->overrideSaved());
+    }
 }

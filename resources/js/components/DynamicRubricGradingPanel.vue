@@ -93,6 +93,11 @@ import axios from 'axios'
 export default {
   name: 'DynamicRubricGradingPanel',
   props: {
+    // the student has an override for this question, so the rubric can't change their score: no key shortcuts
+    locked: {
+      type: Boolean,
+      default: false
+    },
     rubric: {
       type: String,
       default: ''
@@ -228,7 +233,7 @@ export default {
       })
     },
     keyListener (event) {
-      if (!this.loaded || event.ctrlKey || event.metaKey || event.altKey) {
+      if (!this.loaded || this.locked || event.ctrlKey || event.metaKey || event.altKey) {
         return
       }
       // ignore while typing or when a dialog is open; a checkbox or radio that was just clicked isn't typing

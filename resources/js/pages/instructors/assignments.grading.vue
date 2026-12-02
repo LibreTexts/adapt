@@ -1343,9 +1343,13 @@
                         </template>
                         <b-card-text>
                           <b-form ref="form">
-                            <div v-show="grading[currentStudentPage - 1]['submission_score_override']">
-                              <b-alert show>
-                                The student will see the override score for this question.
+                            <!-- an override replaces the question's score, so the scores and rubric below don't reach the
+                                 student until it's removed -->
+                            <div v-if="hasSubmissionScoreOverride">
+                              <b-alert show variant="warning">
+                                The student will see the override score for this question, so the scores
+                                <span v-if="rubric">and rubric </span>below are locked. Remove the override to grade this
+                                question with them.
                               </b-alert>
                               <span class="pr-2"><strong>Override Score:</strong> {{
                                   grading[currentStudentPage - 1]['submission_score_override']
@@ -1357,8 +1361,17 @@
                               >
                                 Update
                               </b-button>
+                              <b-button size="sm"
+                                        variant="outline-danger"
+                                        :disabled="removingSubmissionScoreOverride"
+                                        @click="removeSubmissionScoreOverride()"
+                              >
+                                Remove override
+                              </b-button>
                               <hr>
                             </div>
+                            <!-- an override replaces these scores: they are locked until it is removed -->
+                            <fieldset :disabled="hasSubmissionScoreOverride" class="border-0 p-0 m-0">
                             <b-form-group
                               v-if="!isDiscussIt && !isForge"
                               label-cols-sm="4"
@@ -1428,6 +1441,7 @@
                                 {{ questionSubmissionScoreErrorMessage }}
                               </div>
                             </b-form-group>
+                            </fieldset>
                             <div v-if="canSubmitWork" class="mb-2">
                             <span v-show="submittedWork.pending_score">
                               <strong>Approve score</strong>: <span
@@ -1438,6 +1452,7 @@
                              :variant="submittedWork.url ? 'outline-success' : 'outline-danger'"
                              size="sm"
                              class="ml-1"
+                             :disabled="hasSubmissionScoreOverride"
                              @click="applyPendingScore()"
                            >
       Approve
@@ -1460,6 +1475,7 @@
                               </b-tooltip>
                             </div>
 
+                            <fieldset :disabled="hasSubmissionScoreOverride" class="border-0 p-0 m-0">
                             <b-form-group
                               v-show="isOpenEnded || isDiscussIt || isForge"
                               label-cols-sm="5"
@@ -1579,6 +1595,7 @@
                                 </b-button>
                               </div>
                             </b-form-group>
+                            </fieldset>
                             <br>
                             <div v-if="(isOpenEnded || isDiscussIt || isForge) && [2, 4].includes(user.role)"
                                  class="mb-2"
@@ -1661,6 +1678,7 @@
                                 </b-tooltip>
                               </template>
                             </div>
+                            <fieldset :disabled="hasSubmissionScoreOverride" class="border-0 p-0 m-0">
                             <div
                               v-if="rubric && (isOpenEnded || isDiscussIt || isForge)"
                             >
@@ -1699,6 +1717,7 @@
                               <DynamicRubricGradingPanel
                                 v-if="isDynamicRubric"
                                 ref="dynamicRubricPanel"
+                                :locked="hasSubmissionScoreOverride"
                                 :key="`dynamic-rubric-panel-${rubricPointsBreakdownIndex}-${grading[currentStudentPage - 1]['open_ended_submission']['user_id']}-${grading[currentStudentPage - 1]['open_ended_submission']['question_id']}`"
                                 :rubric="rubric"
                                 :assignment-id="+assignmentId"
@@ -1747,6 +1766,7 @@
                                 </span>
                               </div>
                             </div>
+                            </fieldset>
                             <hr>
                             <b-container>
                               <b-row>
@@ -2202,6 +2222,7 @@ export default {
     fileFeedbackForm: new Form({
       fileFeedback: null
     }),
+    removingSubmissionScoreOverride: false,
     gradingForm: new Form({
       question_submission_score: null,
       file_submission_score: null,
@@ -2215,6 +2236,10 @@ export default {
     }),
     // Open-ended questions get the side-by-side layout: student work on the left,
     // question/scores/feedback on the right. Everything else keeps the stacked layout.
+    hasSubmissionScoreOverride () {
+      const current = this.grading[this.currentStudentPage - 1]
+      return Boolean(current) && ![null, undefined, ''].includes(current['submission_score_override'])
+    },
     splitView () {
       return this.isOpenEnded
     },
@@ -2961,6 +2986,26 @@ export default {
         } catch (error) {
           console.log(error.message)
         }
+      }
+    },
+    // removes the student's override for this question, so their rubric score counts again
+    async removeSubmissionScoreOverride () {
+      const current = this.grading[this.currentStudentPage - 1]
+      const questionId = current['open_ended_submission']['question_id']
+      const studentUserId = current['student']['user_id']
+      this.removingSubmissionScoreOverride = true
+      try {
+        const { data } = await axios.delete(`/api/submission-score-overrides/${this.assignmentId}/${questionId}/${studentUserId}`)
+        if (data.type !== 'success') {
+          this.$noty.error(data.message)
+          return
+        }
+        current['submission_score_override'] = null
+        this.$noty.success(data.message)
+      } catch (error) {
+        this.$noty.error(error.message)
+      } finally {
+        this.removingSubmissionScoreOverride = false
       }
     },
     reloadSubmissionOverrideScore () {
