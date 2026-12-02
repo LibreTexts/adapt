@@ -604,8 +604,11 @@ class GradingController extends Controller
                 $submissions_by_user[$submission['user_id']] = $submission;
             }
             $grading = [];
+            //this question's overrides only: keyed by student, an override on another question would otherwise show here
+            $submission_score_overrides_by_user_id = [];
             $submission_score_overrides = $submissionScoreOverride
                 ->where('assignment_id', $assignment->id)
+                ->where('question_id', $question->id)
                 ->get();
             foreach ($submission_score_overrides as $submission_score_override) {
                 $submission_score_overrides_by_user_id[$submission_score_override->user_id] = $submission_score_override->score;

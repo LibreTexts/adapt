@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Assignment;
+use App\Helpers\RubricEditPermission;
 use App\SubmissionScoreOverride;
 use App\SubmissionText;
 use App\User;
@@ -29,9 +30,10 @@ class SubmissionScoreOverridePolicy
         $has_access = true;
         $message = '';
         $assignment = Assignment::find($assignment_id);
-        if ($assignment->course->user_id !== $user->id) {
+        //the same people who can grade the assignment: the instructor, co-instructors, and graders who have access to it
+        if (!$assignment || !RubricEditPermission::canGradeAssignment($user, $assignment)) {
             $has_access = false;
-            $message = "The assignment is not in your course.";
+            $message = "You are not allowed to change scores for this assignment.";
         } else if (!$assignment->course->enrollments->contains('user_id', $student_user_id)) {
             $has_access = false;
             $message = "That student is not enrolled in your course.";
