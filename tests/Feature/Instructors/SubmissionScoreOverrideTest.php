@@ -70,12 +70,13 @@ class SubmissionScoreOverrideTest extends TestCase
 
 
     #[Test]
-    public function instructor_must_be_owner_of_course()
+    public function instructor_of_another_course_cannot_override()
     {
+        //co-instructors and graders of this course can (see GraderOverrideScoreTest); an unrelated instructor can't
         $user_2 = factory(User::class)->create();
         $this->actingAs($user_2)->patchJson("/api/submission-score-overrides", $this->submission_score_override)
-            ->assertJson(['message' => 'The assignment is not in your course.']);
-
+            ->assertJson(['type' => 'error', 'message' => 'You are not allowed to change scores for this assignment.']);
+        $this->assertDatabaseMissing('submission_score_overrides', ['user_id' => $this->student_user->id]);
     }
 
     #[Test]

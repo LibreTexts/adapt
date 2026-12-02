@@ -7,6 +7,7 @@ use App\Http\Requests\SubmissionScoreOverrideRequest;
 use App\Score;
 use App\SubmissionScoreOverride;
 use Exception;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
@@ -58,7 +59,8 @@ class SubmissionScoreOverrideController extends Controller
                     ['assignment_id' => $assignment_id,
                         'question_id' => $question_id,
                         'user_id' => $student_user_id],
-                    ['score' => $data['score']]
+                    ['score' => $data['score'],
+                        'entered_by_user_id' => Auth::user()->id] //who entered it (user_id is the student)
                 );
 
             $score->updateAssignmentScore($student_user_id, $assignment_id, true);

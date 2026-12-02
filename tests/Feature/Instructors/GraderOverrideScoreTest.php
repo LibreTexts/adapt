@@ -208,4 +208,44 @@ class GraderOverrideScoreTest extends TestCase
         $this->changeScore($this->grader(), $outsider)
             ->assertJson(['type' => 'error', 'message' => 'That student is not enrolled in your course.']);
     }
+
+    /************************ who entered it ************************/
+
+    private function enteredBy(): ?int
+    {
+        $entered_by = DB::table('submission_score_overrides')
+            ->where('assignment_id', $this->assignment->id)
+            ->where('question_id', $this->question_10->id)
+            ->where('user_id', $this->student->id)
+            ->value('entered_by_user_id');
+        return $entered_by === null ? null : (int)$entered_by;
+    }
+
+    #[Test]
+    public function the_person_who_enters_an_override_is_recorded()
+    {
+        $grader = $this->grader();
+        $this->changeScore($grader, $this->student)->assertJson(['type' => 'success']);
+        $this->assertSame($grader->id, $this->enteredBy());
+        //the student stays in user_id
+        $this->assertEquals('6', $this->overrideSaved());
+    }
+
+    #[Test]
+    public function changing_an_override_records_who_changed_it_last()
+    {
+        $grader = $this->grader();
+        $this->changeScore($grader, $this->student, '6')->assertJson(['type' => 'success']);
+        $this->changeScore($this->instructor, $this->student, '8')->assertJson(['type' => 'success']);
+        $this->assertSame($this->instructor->id, $this->enteredBy());
+        $this->assertEquals('8', $this->overrideSaved());
+    }
+
+    #[Test]
+    public function overrides_entered_before_this_change_have_no_one_recorded()
+    {
+        $this->override($this->student, $this->question_10, '5');
+        $this->assertNull($this->enteredBy());
+        $this->assertEquals('5', $this->overrideShownInGrader($this->question_10, $this->student));
+    }
 }
