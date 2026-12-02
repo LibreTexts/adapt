@@ -213,10 +213,12 @@ export default {
       this.$nextTick(() => {
         const toggle = document.querySelector(`#matching-answer-${item.identifier} .btn`)
         if (toggle) toggle.click()
+        this.typesetMatchLists()
       })
       this.$forceUpdate()
     },
     onDropdownShown (item) {
+      this.typesetMatchList(item)
       if (!this.hasMediaPlayer) return
       this.$forceUpdate()
       const menu = document.querySelector('ul.dropdown-menu.show')
@@ -269,11 +271,25 @@ export default {
           .removeClass('dropdown-toggle')
           .css('border-radius', '4px')
         this.typesetChosenMatch(item)
+        this.typesetMatchLists()
       })
       this.$forceUpdate()
     },
     // The button's text is replaced with the chosen match's raw HTML, which MathJax hasn't seen
     // (it typesets the question once, when it loads), so typeset the button again.
+    // A chosen match leaves every term's list and comes back when it's unchosen, as a new entry MathJax hasn't seen,
+    // so the lists are typeset again whenever a choice changes (and when one is opened, in case).
+    typesetMatchLists () {
+      this.termsToMatch.forEach(item => this.typesetMatchList(item))
+    },
+    typesetMatchList (item) {
+      const menu = this.$el.querySelector(`[id="matching-answer-${item.identifier}"] .dropdown-menu`)
+      if (!menu) {
+        return
+      }
+      this.convertMathJaxV2ToV3(menu)
+      Promise.resolve(this.typesetMath(menu)).catch(error => console.error(error))
+    },
     typesetChosenMatch (item) {
       const toggle = this.$el.querySelector(`[id="matching-answer-${item.identifier}__BV_toggle_"]`)
       if (!toggle) {
