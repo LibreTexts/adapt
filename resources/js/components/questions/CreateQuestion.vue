@@ -2223,7 +2223,9 @@
                   Debugging: {{ qtiJson }}
                   {{ qtiJson.matchStereo }}
                 </div>
-                <div v-if="['submit_molecule','marker','pushing_arrows'].includes(qtiQuestionType)">
+                <!-- the keys stop Vue from reusing these elements for other question types: the sketcher is moved into
+                     #to-sketcher-component by hand, and a reused element could leave it above the SMILES and Scan buttons -->
+                <div v-if="['submit_molecule','marker','pushing_arrows'].includes(qtiQuestionType)" key="molecule-question-editor">
                   <div v-if="qtiQuestionType === 'submit_molecule'" class="border border-dark p-2"
                        style="width:320px;margin:auto"
                   >
@@ -2237,7 +2239,9 @@
                       Only approve identical stereoisomers
                     </b-form-checkbox>
                   </div>
-                  <div v-show="!['marker','pushing_arrows'].includes(qtiQuestionType) || !qtiJson.solutionStructure">
+                  <div v-show="!['marker','pushing_arrows'].includes(qtiQuestionType) || !qtiJson.solutionStructure"
+                       key="molecule-smiles-and-scan"
+                  >
                     <b-form-group
                       class="pt-2"
                       label-cols-sm="1"
@@ -2272,7 +2276,7 @@
                     </b-form-group>
                     <StructureImageUploader />
                   </div>
-                  <div id="to-sketcher-component" @click="handleSketcherClick" />
+                  <div id="to-sketcher-component" key="to-sketcher-component" @click="handleSketcherClick" />
                   <div v-show="qtiQuestionType ==='marker'" class="mb-2">
                     <div v-if="!qtiJson.solutionStructure">
                       <b-button
@@ -3667,7 +3671,13 @@ export default {
     // (it's gated by fullyMounted), so the move above silently no-ops.
     // Retry once fullyMounted flips true, if we should still be showing the sketcher.
     fullyMounted: function (value) {
-      if (value && this.nativeType === 'sketcher') {
+      if (value && (this.nativeType === 'sketcher' || this.isSketcherQuestionType(this.qtiQuestionType))) {
+        this.moveSketcherToTab()
+      }
+    },
+    // switching to (or between) sketcher question types creates a new #to-sketcher-component, so put the sketcher in it
+    qtiQuestionType: function (value) {
+      if (this.isSketcherQuestionType(value) && (this.activeTabIndex === 1 || this.nativeType === 'sketcher')) {
         this.moveSketcherToTab()
       }
     }
@@ -4271,31 +4281,40 @@ export default {
     },
     async moveSketcherFromTab (loadStructure) {
       if (loadStructure) {
+        // Marker and Pushing Arrows treat a saved structure as "the molecule has been set" (the SMILES and Scan
+        // Molecule options go away). Leaving the tab only saves the drawing so it comes back, so it mustn't set it.
+        const moleculeWasSet = Boolean(this.qtiJson.solutionStructure)
         this.receivedStructure = false
         const iframe = this.editorSketcherIframe()
         iframe.contentWindow.postMessage('save', '*')
         await this.handleGetStructure()
-      }
-      const to = document.getElementById('from-sketcher-component')
-      const from = document.getElementById('to-sketcher-component')
-      this.$nextTick(() => {
-        if (from && to) {
-          while (from.firstChild) {
-            to.appendChild(from.firstChild)
-          }
+        if (!moleculeWasSet && ['marker', 'pushing_arrows'].includes(this.qtiQuestionType)) {
+          this.keepDrawingWithoutSettingMolecule()
         }
-      })
+      }
+      this.$nextTick(() => this.placeSketcherIn(document.getElementById('from-sketcher-component')))
     },
     moveSketcherToTab () {
-      this.$nextTick(() => {
-        const from = document.getElementById('from-sketcher-component')
-        const to = document.getElementById('to-sketcher-component')
-        if (from && to) {
-          while (from.firstChild) {
-            to.appendChild(from.firstChild)
-          }
-        }
-      })
+      this.$nextTick(() => this.placeSketcherIn(document.getElementById('to-sketcher-component')))
+    },
+    // Moves the sketcher itself (wherever it is now) into the container, so it always ends up below the SMILES and
+    // Scan Molecule buttons. Moving an iframe reloads it, so it isn't moved if it's already there.
+    placeSketcherIn (container) {
+      const sketcher = this.$refs.questionSketcher && this.$refs.questionSketcher.$el
+      if (container && sketcher && sketcher.parentNode !== container) {
+        container.appendChild(sketcher)
+      }
+    },
+    // The drawing is redrawn from this.solutionStructure when the sketcher reloads; the question's own
+    // solutionStructure stays empty until the instructor sets the molecule (saving the question gets a fresh copy).
+    keepDrawingWithoutSettingMolecule () {
+      this.solutionStructure = this.qtiJson.solutionStructure
+      this.qtiJson.solutionStructure = ''
+      this.questionForm.solution_structure = ''
+      this.questionForm.qti_json = JSON.stringify(this.qtiJson)
+    },
+    isSketcherQuestionType (questionType) {
+      return ['submit_molecule', 'marker', 'pushing_arrows'].includes(questionType)
     },
     getTabClass (tab) {
       return this.tabErrors[tab] ? 'invalid-question-editor-tab-title' : 'question-editor-tab-title'
