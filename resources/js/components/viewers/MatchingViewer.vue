@@ -190,6 +190,12 @@ export default {
     }
     if (this.qtiJson.studentResponse) {
       console.log(this.qtiJson.studentResponse)
+      // previously saved matches are shown in the buttons too
+      this.$nextTick(() => this.termsToMatch.forEach(item => {
+        if (item.chosenMatchIdentifier !== null) {
+          this.typesetChosenMatch(item)
+        }
+      }))
     }
   },
   methods: {
@@ -262,8 +268,19 @@ export default {
         $(`#matching-answer-${item.identifier}`).find('.dropdown-toggle')
           .removeClass('dropdown-toggle')
           .css('border-radius', '4px')
+        this.typesetChosenMatch(item)
       })
       this.$forceUpdate()
+    },
+    // The button's text is replaced with the chosen match's raw HTML, which MathJax hasn't seen
+    // (it typesets the question once, when it loads), so typeset the button again.
+    typesetChosenMatch (item) {
+      const toggle = this.$el.querySelector(`[id="matching-answer-${item.identifier}__BV_toggle_"]`)
+      if (!toggle) {
+        return
+      }
+      this.convertMathJaxV2ToV3(toggle)
+      Promise.resolve(this.typesetMath(toggle)).catch(error => console.error(error))
     }
   }
 }
