@@ -981,9 +981,18 @@ class AssignmentController extends Controller
         }
         try {
             $enrolled_users = $assignment->course->enrolledUsers;
+            //each student's current total, so instructors only change the scores they need to (unchanged ones are skipped)
+            $current_scores_by_user_id = DB::table('scores')
+                ->where('assignment_id', $assignment->id)
+                ->pluck('score', 'user_id');
             $users_by_id = [];
             foreach ($enrolled_users as $enrolled_user) {
-                $users_by_id[] = [$enrolled_user->id, "$enrolled_user->first_name $enrolled_user->last_name", ''];
+                $current_score = $current_scores_by_user_id[$enrolled_user->id] ?? null;
+                $current_score = $current_score === null || $current_score === ''
+                    ? '-' //no score yet
+                    : Helper::removeZerosAfterDecimal(round((float)$current_score, 2));
+                // "Last, First", sorted by last name: the same as the gradebooks and Download Scores
+                $users_by_id[] = [$enrolled_user->id, "$enrolled_user->last_name, $enrolled_user->first_name", $current_score];
             }
             if (!$users_by_id) {
                 $response['type'] = 'info';
@@ -1155,7 +1164,8 @@ class AssignmentController extends Controller
     {
 
         $response['type'] = 'error';
-        $level = $request->level;
+        //external assignments never have questions, so an import is always just the properties
+        $level = $assignment->source === 'x' ? 'properties_and_not_questions' : $request->level;
 
         $authorized = Gate::inspect('importAssignment', [$course, $assignment]);
 
@@ -1272,9 +1282,13 @@ class AssignmentController extends Controller
             }
             DB::commit();
             $response['type'] = 'success';
-            $response['message'] = ($level === 'properties_and_questions')
-                ? "<strong>$imported_assignment->name</strong> and its questions have been imported.</br></br>Don't forget to change the dates associated with this assignment."
-                : "<strong>$imported_assignment->name</strong> has been imported without its questions.</br></br>Don't forget to change the dates associated with this assignment.";
+            if ($assignment->source === 'x') {
+                $response['message'] = "<strong>$imported_assignment->name</strong> has been imported.</br></br>Don't forget to change the dates associated with this assignment.";
+            } else {
+                $response['message'] = ($level === 'properties_and_questions')
+                    ? "<strong>$imported_assignment->name</strong> and its questions have been imported.</br></br>Don't forget to change the dates associated with this assignment."
+                    : "<strong>$imported_assignment->name</strong> has been imported without its questions.</br></br>Don't forget to change the dates associated with this assignment.";
+            }
 
         } catch (Exception $e) {
             DB::rollback();
@@ -1348,6 +1362,10 @@ class AssignmentController extends Controller
         if (!$authorized->allowed()) {
             $response['message'] = $authorized->message();
             return $response;
+        }
+        //external assignments never have questions, so a clone is always just the properties
+        if ($assignment->source === 'x') {
+            $request->merge(['level' => 'properties_and_not_questions']);
         }
         try {
             $beta_courses_exist = DB::table('beta_courses')->where('alpha_course_id', $assignment->course->id)->first();
@@ -1435,7 +1453,7 @@ class AssignmentController extends Controller
 
             DB::commit();
             $response['message'] = "<strong>$assignment->name</strong> was cloned to <strong>$new_assignment->name</strong>. ";
-            $response['message'] .= $request->level === 'properties_and_questions'
+            $response['message'] .= $request->level === 'properties_and_questions' || $assignment->source === 'x'
                 ? "Don't forget to update the assignment's dates."
                 : "Don't forget to add questions and update the assignment's dates.";
             if (!empty($discuss_it_link_messages)) {
@@ -1501,6 +1519,11 @@ class AssignmentController extends Controller
 
         if (!$authorized->allowed()) {
             $response['message'] = $authorized->message();
+            return $response;
+        }
+        //hiding is still allowed so that an external assignment marked as released can be switched off
+        if ($assignment->source === 'x' && !$assignment->solutions_released) {
+            $response['message'] = "Solutions aren't available for external assignments: students complete them outside of ADAPT, so there are no ADAPT solutions to release.";
             return $response;
         }
 

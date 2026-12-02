@@ -1,6 +1,10 @@
 <template>
   <div>
-    <PageTitle v-if="canViewScores" title="Gradebook" />
+    <PageTitle v-if="canViewScores"
+               title="Gradebook"
+               :info-modal-id="hasAssignments ? 'modal-grading-information' : ''"
+               info-tooltip="Grading Information"
+    />
     <div class="vld-parent">
       <loading :active.sync="isLoading"
                :can-cancel="true"
@@ -61,8 +65,8 @@
             <b-row v-if="assignmentView === 'individual'">
               <TimeSpent @updateView="showTimeSpentOption" />
             </b-row>
-            <b-row>
-              <span v-if="user.id === 5">
+            <b-row v-if="user.id === 5">
+              <span>
                 <span>FERPA Mode: </span>
                 <toggle-button
                   class="mt-2 mr-2"
@@ -77,29 +81,6 @@
                 />
                 <br>
               </span>
-              <span>
-                <span v-if="assignmentView === 'individual'">
-                  <b-button variant="primary" size="sm" class="mr-2"
-                            @click="$bvModal.show('modal-grading-information')"
-                  >
-                    Grading Information
-                  </b-button>
-                </span>
-                <span v-if="assignmentView === 'individual'">
-                  <span v-show="user.role ===2">
-                    <b-button variant="info" size="sm" class="mr-2"
-                              @click="openOverrideAssignmentScoresModal"
-                    >
-                      Override Assignment Scores
-                    </b-button>
-                  </span>
-                  <a class="float-right mb-2 btn-sm btn-primary link-outline-primary-btn"
-                     :href="`/api/scores/${courseId}/${sectionId}/1`"
-                  >
-                    Download Scores
-                  </a>
-                </span>
-              </span>
             </b-row>
             <b-row v-if="hasMultipleSections" class="mb-2">
               <span class="mt-1">Section View</span>
@@ -113,35 +94,60 @@
                 />
               </b-col>
             </b-row>
-            <b-row class="mb-3 d-inline-flex">
-              <autocomplete
-                ref="studentFilter"
-                style="width:250px"
-                placeholder="Filter by student"
-                aria-label="Filter by student"
-                :search="searchByStudent"
-                @submit="filterBySelectedStudent"
-              />
-              <span class="mt-1 mr-2 ml-2"><b-button size="sm"
-                                                     @click="items=originalItems;assignmentGroupItems = originalAssignmentGroupItems"
-              >Reset Students</b-button></span>
-
-              <autocomplete
-                v-if="assignmentView === 'individual'"
-                ref="assignmentFilter"
-                style="width:500px"
-                placeholder="Filter by assignment"
-                aria-label="Filter by assignment"
-                :search="searchByAssignment"
-                @submit="filterBySelectedAssignment"
-              />
-              <span v-if="assignmentView === 'individual'" class="mt-1 mb-1 mr-2 ml-2"><b-button size="sm"
-                                                                                                 @click="fields=originalFields"
-              >Reset Assignments</b-button></span>
-            </b-row>
-            <b-row v-if="assignmentView === 'individual' && hasOutOfRangeScores" class="p-2 small">
-              <span class="score-out-of-range mr-1">Highlighted</span> assignment scores are above the
-              assignment's points or below 0, usually from an override. Hover over one for details.
+            <!-- filters (and the highlight note) on the left; the buttons on the right, right above the table, as on
+                 the Assignment Gradebook -->
+            <b-row class="align-items-end mb-2">
+              <div>
+                <div class="d-flex align-items-center mb-2">
+                  <autocomplete
+                    ref="studentFilter"
+                    style="width:400px"
+                    placeholder="Filter by student"
+                    aria-label="Filter by student"
+                    :search="searchByStudent"
+                    @submit="filterBySelectedStudent"
+                  />
+                  <b-button size="sm"
+                            class="ml-2"
+                            @click="items=originalItems;assignmentGroupItems = originalAssignmentGroupItems"
+                  >
+                    Reset Students
+                  </b-button>
+                </div>
+                <div v-if="assignmentView === 'individual'" class="d-flex align-items-center mb-2">
+                  <autocomplete
+                    ref="assignmentFilter"
+                    style="width:400px"
+                    placeholder="Filter by assignment"
+                    aria-label="Filter by assignment"
+                    :search="searchByAssignment"
+                    @submit="filterBySelectedAssignment"
+                  />
+                  <b-button size="sm" class="ml-2" @click="fields=originalFields">
+                    Reset Assignments
+                  </b-button>
+                </div>
+                <div v-if="assignmentView === 'individual' && outOfRangeScoreCount" class="small">
+                  <span class="score-out-of-range mr-1">Highlighted</span> assignment scores
+                  ({{ outOfRangeScoreCount }}) are above the assignment's points<span v-if="hasBelowZeroScores"> or
+                    below 0</span>, usually from an override. Hover over one for details.
+                </div>
+              </div>
+              <div v-if="assignmentView === 'individual'" class="ml-auto">
+                <b-button v-if="user.role === 2"
+                          size="sm"
+                          variant="outline-primary"
+                          class="mr-1"
+                          @click="openOverrideAssignmentScoresModal"
+                >
+                  Upload Scores
+                </b-button>
+                <a class="btn btn-sm btn-primary link-outline-primary-btn"
+                   :href="`/api/scores/${courseId}/${sectionId}/1`"
+                >
+                  Download Scores
+                </a>
+              </div>
             </b-row>
             <b-row v-if="assignmentView !== 'individual'" class="p-2">
               Assignments that are not included in the final weighted
@@ -149,9 +155,11 @@
                 class="text-danger"
               >*</span>) are not included below.
             </b-row>
+            <!-- the tables sit straight in a (flex) row, so without w-100 they shrink to their columns' width -->
             <b-row>
               <b-table v-show="assignmentView === 'by group'"
                        aria-label="Assignment group gradebook view"
+                       class="w-100"
                        striped
                        hover
                        responsive="true"
@@ -175,6 +183,7 @@
 
               <b-table v-show="assignmentView === 'individual'"
                        aria-label="Individual assignment gradebook view"
+                       class="w-100"
                        striped
                        hover
                        responsive="true"
@@ -306,13 +315,13 @@
       </b-form>
     </b-modal>
     <b-modal id="modal-confirm-override-assignment-scores"
-             title="Confirm override assignment scores"
+             title="Confirm Uploaded Scores"
     >
       <p>
         I have saved a copy of the current scores to my local computer. I understand that ADAPT cannot retrieve
         any of my past scores.
       </p>
-      <p>Would you like ADAPT to override your scores for <strong>{{ assignmentName }}</strong>?</p>
+      <p>Would you like ADAPT to replace the scores for <strong>{{ assignmentName }}</strong> with the uploaded scores?</p>
 
       <template #modal-footer="{ cancel, ok }">
         <b-button size="sm" variant="danger" @click="$bvModal.hide('modal-confirm-override-assignment-scores')">
@@ -327,12 +336,12 @@
     </b-modal>
     <b-modal id="modal-override-assignment-scores"
              ref="modal"
-             title="Override assignment scores"
+             title="Upload Scores"
              size="lg"
     >
       <span class="font-weight-bold mr-2">
         Step 1: Download Current Gradebook Spreadsheet</span>
-      <a class="float-right mb-2 btn-sm btn-primary link-outline-primary-btn"
+      <a class="float-right mb-2 btn btn-sm btn-primary link-outline-primary-btn"
          :href="`/api/scores/${courseId}/${sectionId}/1`"
          @click="downloadedCurrentGradeBookSpreadsheet = true"
       >
@@ -352,14 +361,14 @@
             </b-col>
             <b-col>
               <a v-if="assignmentId"
-                 class="float-right mb-2 btn-sm btn-primary link-outline-primary-btn"
+                 class="float-right mb-2 btn btn-sm btn-primary link-outline-primary-btn"
                  :href="`/api/assignments/download-users-for-assignment-override/${assignmentId}`"
                  @click="downloadedAssignmentUsers= true"
               >
                 Download
               </a>
               <a v-if="!assignmentId"
-                 class="float-right mb-2 btn-sm btn-primary link-outline-primary-btn"
+                 class="float-right mb-2 btn btn-sm btn-primary link-outline-primary-btn"
                  @click.prevent="showChooseAnAssignmentMessage()"
               >
                 Download
@@ -369,7 +378,8 @@
           <b-container v-show="downloadedAssignmentUsers">
             <b-row>
               <p class="font-weight-bold">
-                Step 3: Upload the Assigment Scores Template. Blank and dashed cells will be ignored.
+                Step 3: Upload the Assignment Scores Template. Scores you leave as they are, blanks, and dashes are
+                skipped.
               </p>
               <b-form-file
                 ref="assignmentOverrideScores"
@@ -396,16 +406,19 @@
               </b-button>
             </b-row>
           </b-container>
+          <p v-if="noScoresToUpdate" class="text-muted">
+            The file has no scores to update.
+          </p>
           <b-container v-show="fromToScores.length">
             <b-row>
               <p class="font-weight-bold">
-                Step 3: Review your overrides and confirm.
+                Step 4: Review your overrides and confirm.
                 <b-button variant="primary" size="sm" @click="openConfirmOverrideAssignmentScoresModal">
                   Confirm
                 </b-button>
               </p>
               <b-table
-                aria-label="Override assignment scores"
+                aria-label="Uploaded scores"
                 striped
                 hover
                 :no-border-collapse="true"
@@ -502,6 +515,7 @@ export default {
     downloadedAssignmentUsers: false,
     assignmentName: '',
     fromToScores: [],
+    noScoresToUpdate: false,
     fromToFields: [
       {
         key: 'name',
@@ -555,8 +569,19 @@ export default {
     ...mapGetters({
       user: 'auth/user'
     }),
+    outOfRangeScoreCount () {
+      let count = 0
+      for (const item of this.items) {
+        count += this.fields.filter(field => this.outOfRangeMessage(item[field.key], field.points)).length
+      }
+      return count
+    },
     hasOutOfRangeScores () {
-      return this.items.some(item => this.fields.some(field => this.outOfRangeMessage(item[field.key], field.points)))
+      return this.outOfRangeScoreCount > 0
+    },
+    // Negative scores can no longer be entered, so the note only mentions them when an older one is on the page
+    hasBelowZeroScores () {
+      return this.items.some(item => this.fields.some(field => this.outOfRangeMessage(item[field.key], field.points) === 'Below 0'))
     },
     isAdmin: () => window.config.isAdmin
   },
@@ -777,6 +802,7 @@ export default {
         }
         // this.fileFeedbackForm.errors.set('assignmentScoresFile', null)
         this.uploading = true
+        this.noScoresToUpdate = false
         // https://stackoverflow.com/questions/49328956/file-upload-with-vue-and-laravel
         let formData = new FormData()
         formData.append('overrideScoresFile', this.assignmentOverrideScoresFileForm.overrideScoresFile)
@@ -793,7 +819,9 @@ export default {
             this.$noty.error(data.message)
           }
         } else {
-          this.fromToScores = data.from_to_scores
+          // only the students whose score changes: unchanged scores, blanks, and dashes come back blank and are skipped
+          this.fromToScores = data.from_to_scores.filter(row => row.override_score !== '' && row.override_score !== null)
+          this.noScoresToUpdate = !this.fromToScores.length
         }
       } catch (error) {
         if (error.message.includes('status code 413')) {
@@ -814,6 +842,7 @@ export default {
         }
         this.assignmentOptions = data.assignments
         this.fromToScores = []
+        this.noScoresToUpdate = false
 
         this.downloadedAssignmentUsers = false
         this.assignmentOverrideScoresFileForm.overrideScoresFile = []

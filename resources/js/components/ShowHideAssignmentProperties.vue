@@ -160,6 +160,32 @@
     <div v-if="scoresAlwaysReleased">
       Released
     </div>
+    <div v-else-if="solutionsUnavailable" class="d-flex align-items-start text-muted solutions-unavailable">
+      <div>
+        <b-form-checkbox
+          :id="`${property}-${assignment.id}`"
+          :checked="false"
+          disabled
+        >
+          Manual
+        </b-form-checkbox>
+        <b-form-checkbox
+          :id="`auto-release-activated-${property}-${assignment.id}`"
+          :checked="false"
+          disabled
+        >
+          Auto
+        </b-form-checkbox>
+        <span class="sr-only">Unavailable: {{ solutionsUnavailable }}</span>
+      </div>
+      <QuestionCircleTooltip :id="`solutions-unavailable-${assignment.id}`" class="ml-1"/>
+      <b-tooltip :target="`solutions-unavailable-${assignment.id}`"
+                 delay="250"
+                 triggers="hover focus"
+      >
+        {{ solutionsUnavailable }}
+      </b-tooltip>
+    </div>
     <div v-else>
       <b-form-checkbox
         :id="`${property}-${assignment.id}`"
@@ -209,6 +235,7 @@ import 'vue-loading-overlay/dist/vue-loading.css'
 import { confirmCanvasChanges, shownChangeLine } from '~/helpers/CanvasSyncConfirm'
 import axios from 'axios'
 import QuestionCircleTooltip from './QuestionCircleTooltip.vue'
+import { solutionsUnavailableReason } from '~/helpers/AssignmentProperties'
 
 // how each property is referred to in the "why is Auto unavailable" message
 const propertyDescriptions = {
@@ -246,6 +273,10 @@ export default {
     autoReleaseTimingMessage: ''
   }),
   computed: {
+    solutionsUnavailable () {
+      // '' unless this is the Solutions setting of an assignment that has no ADAPT solutions (external assignments)
+      return this.property === 'solutions_released' ? solutionsUnavailableReason(this.assignment) : ''
+    },
     scoresAlwaysReleased () {
       return this.property === 'show_scores' && ['real time', 'learning tree'].includes(this.assignment.assessment_type)
     },

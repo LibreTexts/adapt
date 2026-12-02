@@ -501,6 +501,7 @@
         :title="`Clone ${createAssignmentFromTemplateAssignmentName}`"
       >
         <b-form-group
+          v-if="!createAssignmentFromTemplateIsExternal"
           id="create_assignment_from_template_level"
           label-cols-sm="3"
           label-cols-lg="3"
@@ -521,7 +522,7 @@
           </b-form-radio-group>
         </b-form-group>
         <b-alert
-          v-if="createAssignmentFromTemplateForm.level === 'properties_and_questions'"
+          v-if="!createAssignmentFromTemplateIsExternal && createAssignmentFromTemplateForm.level === 'properties_and_questions'"
           show
           variant="info"
           class="mt-2"
@@ -696,7 +697,7 @@
           </b-row>
         </b-container>
         <b-form-group
-          v-if="importableAssignment !== null"
+          v-if="importableAssignment !== null && !importableAssignmentIsExternal"
           id="import_level"
           label-cols-sm="4"
           label-cols-lg="3"
@@ -1727,12 +1728,12 @@
                     Time limit varies by assign-to group - click View for each group's timing.
                   </span>
               </b-tooltip>
-              <router-link v-if="assignment.source !== 'x'"
-                           :to="{ name: 'instructors.assignments.questions',params:{assignmentId:assignment.id}}"
+              <!-- external assignments have no questions, so they open on the gradebook (where scores are uploaded) -->
+              <router-link :to="{ name: assignment.source === 'x' ? 'instructors.assignments.gradebook' : 'instructors.assignments.questions',
+                                  params: { assignmentId: assignment.id } }"
               >
                 {{ assignment.name }}
-              </router-link>
-              <a v-if="assignment.source === 'x'" href="" @click.prevent="showExternalAssignmentNoty()">{{ assignment.name }}</a> <span v-show="!assignment.include_in_weighted_average"
+              </router-link> <span v-show="!assignment.include_in_weighted_average"
                                                                                                                                         :id="`not-shown-assignment-tooltip-${assignment.id}`" class="text-danger"
             >*</span>
               <b-tooltip :target="`not-shown-assignment-tooltip-${assignment.id}`"
@@ -2277,7 +2278,8 @@ import {
   getAssignmentGroups,
   prepareForm,
   assignmentForm,
-  resetAssignmentForm
+  resetAssignmentForm,
+  solutionsUnavailableReason
 } from '~/helpers/AssignmentProperties'
 import { updateModalToggleIndex } from '~/helpers/accessibility/fixCKEditor'
 import AssignmentProperties from '~/components/AssignmentProperties'
@@ -2423,6 +2425,9 @@ export default {
       link_discuss_it_questions: '1'
     }),
     createAssignmentFromTemplateAssignmentId: 0,
+    createAssignmentFromTemplateIsExternal: false,
+    levelBeforeExternalClone: null,
+    importableAssignmentIsExternal: false,
     createAssignmentFromTemplateAssignmentName: '',
     course: '',
     assignTosToView: [],
@@ -2502,7 +2507,8 @@ export default {
           label: 'Solutions',
           tooltip: 'Whether students can see the solutions. Auto is greyed out for clicker assignments, when ' +
             'Solutions Availability is set to Automatic in the assignment\'s properties (solutions are then already ' +
-            `shown automatically), and when there's no auto-release timing for solutions. ${autoTimingNote}`
+            `shown automatically), and when there's no auto-release timing for solutions. Not available for external ` +
+            `assignments, which students complete outside of ADAPT. ${autoTimingNote}`
         },
         {
           key: 'students_can_view_assignment_statistics',
@@ -3262,6 +3268,9 @@ What assignment parameters??? */
       if (key === 'students_can_view_assignment_statistics' && assignment.assessment_type === 'clicker') {
         return 'not available for clicker assignments'
       }
+      if (key === 'solutions_released' && solutionsUnavailableReason(assignment)) {
+        return 'solutions aren\'t available for external assignments'
+      }
       return ''
     },
     bulkSettingHasValue (assignment, column, value) {
@@ -3389,6 +3398,20 @@ What assignment parameters??? */
         }
         if (key === 'students_can_view_assignment_statistics' && assignment.assessment_type === 'clicker') {
           return notApplicable
+        }
+        if (key === 'solutions_released' && solutionsUnavailableReason(assignment)) {
+          // greyed out rather than hidden, so the 2x2 badge block keeps its shape and says why
+          return {
+            key,
+            dateKey,
+            label,
+            text: 'Not available',
+            class: 'text-muted',
+            icon: 'slash-circle',
+            badgeClass: 'badge-secondary release-badge-unavailable',
+            toggleable: false,
+            note: solutionsUnavailableReason(assignment)
+          }
         }
         if (key === 'show_scores' && ['real time', 'learning tree'].includes(assignment.assessment_type)) {
           // the checkmark still says "released"; the lock after the label says it can't be changed
@@ -3523,10 +3546,6 @@ What assignment parameters??? */
         'Auto is not available for clicker assignments nor for assignments without an auto-release timing set.<br><br>' +
         'Scores are always released for auto-graded (real time) and learning tree assignments since students ' +
         'receive immediate feedback on each submission.'
-    },
-    showExternalAssignmentNoty () {
-      this.$noty.info('This assignment has no questions to view because it is an external assignment.  To add questions, please edit the assignment and change the Source to ADAPT.')
-      return false
     },
     addUntetheredAssignment () {
       this.$bvModal.hide('modal-confirm-add-untethered-assignment')
@@ -3716,6 +3735,10 @@ What assignment parameters??? */
     },
     async checkIfDiscussItOrClickerQuestionsExistsInAssignment (assignmentId) {
       this.discussItQuestionsExist = false
+      this.importableAssignmentIsExternal = false
+      if (!assignmentId) {
+        return
+      }
       try {
         const { data } = await axios.get(`/api/assignment-sync-question/discuss-it-clicker-or-open-ended-questions-by-course-or-assignment/assignment/${assignmentId}`)
         if (data.type === 'success') {
@@ -3725,6 +3748,7 @@ What assignment parameters??? */
           this.clickerQuestionsExist = data.clicker_questions_exist
           this.openEndedQuestionsInRealTimeAssignmentExist = data.open_ended_questions_in_real_time_assignment_exist
           this.importAssignmentForm.remove_open_ended_questions_in_real_time_assignment = '0'
+          this.importableAssignmentIsExternal = Boolean(data.is_external)
         } else {
           this.$noty.error(data.message)
         }
@@ -3738,6 +3762,18 @@ What assignment parameters??? */
       this.createAssignmentFromTemplateAssignmentId = assignmentId
       this.createAssignmentFromTemplateAssignmentName = assignment.name
       this.discussItQuestionsExist = false
+      // External assignments never have questions, so their clone is always just the properties.
+      // Put back the instructor's own choice when they go on to clone a regular assignment.
+      this.createAssignmentFromTemplateIsExternal = assignment.source === 'x'
+      if (this.createAssignmentFromTemplateIsExternal) {
+        if (this.levelBeforeExternalClone === null) {
+          this.levelBeforeExternalClone = this.createAssignmentFromTemplateForm.level
+        }
+        this.createAssignmentFromTemplateForm.level = 'properties_and_not_questions'
+      } else if (this.levelBeforeExternalClone !== null) {
+        this.createAssignmentFromTemplateForm.level = this.levelBeforeExternalClone
+        this.levelBeforeExternalClone = null
+      }
       try {
         const { data } = await axios.get(`/api/assignment-sync-question/discuss-it-clicker-or-open-ended-questions-by-course-or-assignment/assignment/${assignmentId}`)
         if (data.type === 'success') {
@@ -4130,6 +4166,11 @@ svg:focus, svg:active:focus {
 .assignment-table .release-badge-locked {
   border: 0;
   cursor: help;
+}
+
+/* e.g. Solutions on an external assignment: greyed out, with the reason in its tooltip */
+.assignment-table .release-badge-unavailable {
+  opacity: 0.55;
 }
 
 .assignment-table .release-badge-spinner {

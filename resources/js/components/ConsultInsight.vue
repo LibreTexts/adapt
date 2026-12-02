@@ -3,11 +3,12 @@
     <a
       :id="tooltipId"
       ref="link"
-      :href="url"
+      :href="modalId ? '#' : url"
       :class="[formattingClass, 'info-link']"
-      target="_blank"
-      aria-label="Consult Insight"
-      @click="$refs.link.blur()"
+      :target="modalId ? null : '_blank'"
+      :role="modalId ? 'button' : null"
+      :aria-label="label"
+      @click="onClick"
     >
       <font-awesome-icon :icon="infoIcon"/>
     </a>
@@ -17,7 +18,7 @@
       delay="250"
       triggers="hover focus"
     >
-      Consult Insight
+      {{ label }}
     </b-tooltip>
   </span>
 </template>
@@ -39,6 +40,15 @@ export default {
     formattingClass: {
       type: String,
       default: 'ml-auto mr-1'
+    },
+    // open this modal instead of an Insight page (same icon, e.g. the gradebook's Grading Information)
+    modalId: {
+      type: String,
+      default: ''
+    },
+    tooltip: {
+      type: String,
+      default: ''
     }
   },
   data () {
@@ -49,6 +59,18 @@ export default {
   computed: {
     tooltipId () {
       return `consult-insight-tooltip-${this._uid}`
+    },
+    label () {
+      return this.tooltip || 'Consult Insight'
+    }
+  },
+  methods: {
+    onClick (event) {
+      if (this.modalId) {
+        event.preventDefault()
+        this.$bvModal.show(this.modalId)
+      }
+      this.$refs.link.blur()
     }
   }
 }

@@ -262,13 +262,22 @@ class ScoreController extends Controller
             return $response;
         }
 
+        $override_scores = is_array($request->overrideScores) ? $request->overrideScores : [];
+        //the upload preview checks these, but the save must check them too: scores can't be negative
+        foreach ($override_scores as $override_score) {
+            $new_score = $override_score['override_score'] ?? null;
+            if ($new_score !== null && $new_score !== '' && (!is_numeric($new_score) || $new_score < 0)) {
+                $response['message'] = 'Scores must be numbers that are 0 or more.';
+                return $response;
+            }
+        }
+
         try {
-            $override_scores = $request->overrideScores;
             $lti_launches_by_user_id = $assignment->ltiLaunchesByUserId();
             $ltiGradePassBack = new LtiGradePassback();
             DB::beginTransaction();
             foreach ($override_scores as $override_score) {
-                if ($override_score['override_score'] !== null) {
+                if (($override_score['override_score'] ?? null) !== null && $override_score['override_score'] !== '') {
                     $user_id = $override_score['user_id'];
                     $override_score = $override_score['override_score'];
                     Score::updateOrCreate(
@@ -304,15 +313,33 @@ class ScoreController extends Controller
     {
 
         $response['type'] = 'error';
+        //the preview shows students' current scores, so it needs the same access as saving them (ScoreController@overrideScores)
+        $authorized = Gate::inspect('uploadOverrideScores', [$score, $assignment]);
+        if (!$authorized->allowed()) {
+            $response['message'] = $authorized->message();
+            return $response;
+        }
+        if (!$request->hasFile('overrideScoresFile')) {
+            $response['message'] = 'Please choose a csv file to upload.';
+            return $response;
+        }
         try {
             $overrideScores = $request->file('overrideScoresFile')->store("override-scores/$assignment->id", 'local');
             $csv_file = Storage::disk('local')->path($overrideScores);
             $current_scores = $score->where('assignment_id', $assignment->id)->get();
-
+            $current_scores_by_user_id = [];
             foreach ($current_scores as $current_score) {
                 $current_scores_by_user_id[$current_score->user_id] = $current_score->score;
             }
             $override_scores = Helper::csvToArray($csv_file);
+            //check the header before reading the columns, so a wrong header gets this message rather than a generic error
+            if (!(isset($override_scores[0])
+                && array_key_exists('User Id', $override_scores[0])
+                && array_key_exists('Name', $override_scores[0])
+                && array_key_exists('Score', $override_scores[0]))) {
+                $response['message'] = "Your csv file should have User Id, Name, and Score as the first row.";
+                return $response;
+            }
 
             $override_score_errors = [];
             foreach ($override_scores as $override_score) {
@@ -325,19 +352,19 @@ class ScoreController extends Controller
                 $response['override_score_errors'] = $override_score_errors;
                 return $response;
             }
-            if (!(isset($override_scores[0]['User Id'])
-                && isset($override_scores[0]['Name'])
-                && isset($override_scores[0]['Score']))) {
-                $response['message'] = "Your csv file should have User Id, Name, and Score as the first row.";
-                return $response;
-            }
             $from_to_scores = [];
             foreach ($override_scores as $override_score) {
                 $user_id = $override_score['User Id'];
+                $new_score = $this->convertDashToBlank($override_score['Score']);
+                $current_score = $current_scores_by_user_id[$user_id] ?? null;
+                if ($new_score !== '' && is_numeric($current_score) && abs((float)$new_score - (float)$current_score) < 0.005) {
+                    //the template comes filled in with current scores: an unchanged score is skipped, like a blank one
+                    $new_score = '';
+                }
                 $from_to_scores[] = ['user_id' => $override_score['User Id'],
                     'name' => $override_score['Name'],
-                    'override_score' => $this->convertDashToBlank($override_score['Score']),
-                    'current_score' => $current_scores_by_user_id[$user_id] ?? '-'];
+                    'override_score' => $new_score,
+                    'current_score' => $current_score ?? '-'];
             }
             $response['from_to_scores'] = $from_to_scores;
             $response['type'] = 'success';
@@ -351,9 +378,14 @@ class ScoreController extends Controller
 
     }
 
+    /**
+     * A blank or dashed cell ("-", "--") means "don't change this student". Only whole-dash cells count, so a
+     * negative score like "-3" stays negative and is rejected instead of silently becoming 3.
+     */
     public function convertDashToBlank($value)
     {
-        return str_replace('-', '', $value);
+        $value = trim((string)$value);
+        return preg_match('/^-+$/', $value) ? '' : $value;
     }
 
     /**
@@ -510,6 +542,12 @@ class ScoreController extends Controller
                 $total_points += $value->points;
                 $total_points_by_question_id[$value->question_id] = Helper::removeZerosAfterDecimal(round((float)$value->points, 2));
             }
+            //external assignments have no questions: the total is the assignment's points and each student's score is
+            //the one uploaded/entered for them (scores table)
+            $is_external = $assignment->source === 'x';
+            if ($is_external) {
+                $total_points = (float)$assignment->external_source_points;
+            }
 
             $questions = $assignment->questions;
             $rows = [];
@@ -584,6 +622,24 @@ class ScoreController extends Controller
                 }
                 $columns['name'] = $name;
 
+                if ($is_external) {
+                    if (isset($scores_by_user_id[$user_id]) && $scores_by_user_id[$user_id] !== '') {
+                        $external_score = (float)$scores_by_user_id[$user_id];
+                        $columns['total_points'] = Helper::removeZerosAfterDecimal(round($external_score, 2));
+                        $columns['percent_correct'] = $total_points
+                            ? 100 * Helper::removeZerosAfterDecimal(round($external_score / $total_points, 4)) . '%'
+                            : 'N/A';
+                    } else {
+                        //no score entered yet, which isn't the same as a 0
+                        $columns['total_points'] = '-';
+                        $columns['percent_correct'] = '-';
+                    }
+                    $columns['userId'] = $user_id;
+                    $columns['email'] = $sorted_users_by_user_id[$user_id]['email'] ?? 'None provided';
+                    $columns['student_id'] = $sorted_users_by_user_id[$user_id]['student_id'] ?? 'None provided';
+                    $rows[] = $columns;
+                    continue;
+                }
                 if (isset($scores_by_user_id[$user_id])) {
                     $override = Helper::removeZerosAfterDecimal(round((float)$scores_by_user_id[$user_id], 2));
                     $computed = Helper::removeZerosAfterDecimal(round((float)$assignment_score, 2));
@@ -649,7 +705,7 @@ class ScoreController extends Controller
                     }
                     $download_rows[] = $download_row;
                 }
-                Helper::arrayToCsvDownload($download_rows, "$assignment->name.csv");
+                Helper::arrayToCsvDownload($download_rows, $assignment->name); //the helper adds .csv
                 exit;
             }
             $response['type'] = 'success';
@@ -657,6 +713,8 @@ class ScoreController extends Controller
             $response['fields'] = $fields;
             $response['submission_score_overrides'] = $submission_score_overrides;
             $response['original_submission_scores'] = $original_submission_scores;
+            $response['is_external'] = $is_external;
+            $response['external_source_points'] = $is_external ? Helper::removeZerosAfterDecimal(round((float)$assignment->external_source_points, 2)) : null;
         } catch (Exception $e) {
             $h = new Handler(app());
             $h->report($e);

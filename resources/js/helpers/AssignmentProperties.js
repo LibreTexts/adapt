@@ -18,6 +18,14 @@ export const defaultFlashcardSettings = {
 // or one PDF for multiple questions, so delayed assignments are always 'both'.
 export const fileUploadMode = 'both'
 
+// External assignments are done outside ADAPT, so there are no ADAPT solutions to release.
+export const EXTERNAL_SOLUTIONS_UNAVAILABLE = 'Solutions aren\'t available for external assignments: students complete ' +
+  'them outside of ADAPT, so there are no ADAPT solutions to release.'
+
+export function solutionsUnavailableReason (assignment) {
+  return assignment && assignment.source === 'x' ? EXTERNAL_SOLUTIONS_UNAVAILABLE : ''
+}
+
 // Secondary Approval applies to these kinds of questions (see app/Helpers/SubmittedWorkScope.php)
 export const submittedWorkQuestionTypeOptions = [
   {

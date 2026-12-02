@@ -1185,6 +1185,8 @@ class AssignmentSyncQuestionController extends Controller
             $response['discuss_it_questions_exist'] = $discuss_it_questions_exist;
             $response['open_ended_questions_in_real_time_assignment_exist'] = $open_ended_questions_in_real_time_assignment_exist;
             $response['clicker_questions_exist'] = $clicker_questions_exist;
+            //external assignments never have questions: the clone and import windows hide the question options
+            $response['is_external'] = $level === 'assignment' && $assignment && $assignment->source === 'x';
             $response['type'] = 'success';
         } catch (Exception $e) {
             $h = new Handler(app());

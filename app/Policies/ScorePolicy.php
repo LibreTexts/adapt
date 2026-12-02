@@ -39,6 +39,16 @@ class ScorePolicy
             : Response::deny("You are not allowed to view the straight scores for the course.");
     }
 
+    /**
+     * Uploading a csv of override scores returns a preview with the students' current scores.
+     */
+    public function uploadOverrideScores(User $user, Score $score, Assignment $assignment)
+    {
+        return $assignment->course->ownsCourseOrIsCoInstructor($user->id)
+            ? Response::allow()
+            : Response::deny("You can't upload scores since this is not one of your assignments.");
+    }
+
     public function overrideScores(User $user, Score $score, Assignment $assignment, array $override_scores)
     {
         $has_access = true;

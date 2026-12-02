@@ -234,11 +234,19 @@ class Helper
     }
 
     public
+    /**
+     * The download's file name, ending in exactly one .csv (callers may pass the name with or without it)
+     */
+    static function csvFileName(string $file_name): string
+    {
+        return preg_replace('/(\.csv)+$/i', '', $file_name) . '.csv';
+    }
+
     static function arrayToCsvDownload($array, $file_name)
     {
         header('Content-Encoding: UTF-8');
         header('Content-type: text/csv; charset=UTF-8');
-        header('Content-Disposition: attachment; filename="' . $file_name . '.csv";');
+        header('Content-Disposition: attachment; filename="' . self::csvFileName($file_name) . '";');
         echo "\xEF\xBB\xBF";
         // open the "output" stream
         // see http://www.php.net/manual/en/wrappers.php.php#refsect2-wrappers.php-unknown-unknown-unknown-descriptioq

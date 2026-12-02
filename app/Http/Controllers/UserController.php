@@ -505,7 +505,7 @@ class UserController extends Controller
             $response['message'] = $authorized->message();
             return $response;
         }
-        Helper::arrayToCsvDownload([$request->student_roster_upload_template_headers], 'roster-template.csv');
+        Helper::arrayToCsvDownload([$request->student_roster_upload_template_headers], 'roster-template'); //the helper adds .csv
     }
 
     /**

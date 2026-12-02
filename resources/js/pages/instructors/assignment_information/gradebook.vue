@@ -63,21 +63,55 @@
       />
       <div v-if="!isLoading">
         <PageTitle title="Assignment Gradebook" />
-        <p class="pb-2">
-          Below is a table of the scores at the question level for each student. You can override individual question
-          scores by clicking on any of the entries.
+        <p v-if="isExternal" class="pb-2">
+          This is an external assignment worth {{ externalSourcePoints }} points, so students complete it outside of
+          ADAPT. Enter each student's score by clicking their Total Points, or use Upload Scores to enter them all at once.
+          A dash means no score has been entered yet.
         </p>
-        <a
-          class="float-right mb-2 btn-sm btn-primary link-outline-primary-btn"
-          :href="`/api/scores/assignment/get-assignment-questions-scores-by-user/${assignmentId}/0/1`"
-        >
-          Download Scores
-        </a>
-        <TimeSpent @updateView="getAssignmentQuestionScoresByUser" />
-        <p v-if="hasOutOfRangeScores" class="small mb-2">
-          <span class="score-out-of-range">Highlighted</span> scores are above the question's points (or the
-          assignment's total) or below 0, usually from an override or a rubric adjustment. Hover over one for details.
+        <p v-else class="pb-2">
+          <span v-if="assignmentPoints !== null">This assignment is worth {{ assignmentPoints }} points. </span>Below is
+          a table of the scores at the question level for each student. You can override individual question scores by
+          clicking on any of the entries.
         </p>
+        <AssignmentScoresUploadModal
+          v-if="user && user.role === 2"
+          :assignment-id="assignmentId"
+          :is-external="isExternal"
+          @scores-updated="getAssignmentQuestionScoresByUser(timeSpent)"
+        />
+        <!-- the highlight note on its own line; then Time Spent on the left and the buttons on the right, right above the
+             table -->
+        <div v-if="hasOutOfRangeScores" class="small mb-2">
+          <span v-if="isExternal">
+            <span class="score-out-of-range">Highlighted</span> scores ({{ outOfRangeScoreCount }}) are above the
+            assignment's {{ externalSourcePoints }} points<span v-if="hasBelowZeroScores"> or below 0</span>.
+          </span>
+          <span v-else>
+            <span class="score-out-of-range">Highlighted</span> scores ({{ outOfRangeScoreCount }}) are above the
+            question's points (or the assignment's total)<span v-if="hasBelowZeroScores"> or below 0</span>, usually
+            from an override or a rubric adjustment. Hover over one for details.
+          </span>
+        </div>
+        <div class="d-flex align-items-center mb-2">
+          <TimeSpent v-if="!isExternal" class="mb-0" @updateView="getAssignmentQuestionScoresByUser" />
+          <div class="ml-auto text-nowrap">
+            <b-button
+              v-if="user && user.role === 2"
+              size="sm"
+              variant="outline-primary"
+              class="mr-1"
+              @click="$bvModal.show('modal-upload-assignment-scores')"
+            >
+              Upload Scores
+            </b-button>
+            <a
+              class="btn btn-sm btn-primary link-outline-primary-btn"
+              :href="`/api/scores/assignment/get-assignment-questions-scores-by-user/${assignmentId}/0/1`"
+            >
+              Download Scores
+            </a>
+          </div>
+        </div>
         <b-table
           v-show="items.length"
           aria-label="Assignment Gradebook"
@@ -144,11 +178,13 @@ import TimeSpent from '~/components/TimeSpent'
 import { mapGetters } from 'vuex'
 import Form from 'vform'
 import ModalOverrideSubmissionScore from '~/components/ModalOverrideSubmissionScore.vue'
+import AssignmentScoresUploadModal from '~/components/AssignmentScoresUploadModal.vue'
 import ErrorMessage from '../../../components/ErrorMessage.vue'
 
 export default {
   middleware: 'auth',
   components: {
+    AssignmentScoresUploadModal,
     ErrorMessage,
     ModalOverrideSubmissionScore,
     Loading,
@@ -184,17 +220,32 @@ export default {
     items: [],
     isLoading: true,
     showTimeSpent: false,
+    timeSpent: 0,
+    isExternal: false,
+    externalSourcePoints: null,
     toggleColors: window.config.toggleColors
   }),
   computed: {
     ...mapGetters({
       user: 'auth/user'
     }),
+    assignmentPoints () {
+      const totalPointsField = this.fields.find(field => field.key === 'total_points')
+      return totalPointsField && totalPointsField.points !== undefined ? totalPointsField.points : null
+    },
+    outOfRangeScoreCount () {
+      let count = 0
+      for (const item of this.items) {
+        count += this.fields.filter(field => this.outOfRangeMessage(this.cellScore(item, field), field.points)).length
+      }
+      return count
+    },
     hasOutOfRangeScores () {
-      return this.items.some(item => this.fields.some(field => {
-        const value = field.key === 'total_points' ? (item.override_score || item.total_points) : item[field.key]
-        return this.outOfRangeMessage(value, field.points)
-      }))
+      return this.outOfRangeScoreCount > 0
+    },
+    // Negative scores can no longer be entered, so the note only mentions them when an older one is on the page
+    hasBelowZeroScores () {
+      return this.items.some(item => this.fields.some(field => this.outOfRangeMessage(this.cellScore(item, field), field.points) === 'Below 0'))
     }
   },
   mounted () {
@@ -211,6 +262,9 @@ export default {
     },
     // A score cell can carry the time spent after the score ("7 3:20"), or be "-" when there's no submission.
     // Returns a message for a score above its maximum or below 0, and '' otherwise.
+    cellScore (item, field) {
+      return field.key === 'total_points' ? (item.override_score || item.total_points) : item[field.key]
+    },
     outOfRangeMessage (value, maximum) {
       if (maximum === undefined || maximum === null || value === undefined || value === null) {
         return ''
@@ -266,7 +320,10 @@ export default {
         assignment_id: this.assignmentId,
         student_user_id: this.studentUserId,
         first_last: this.firstLast,
-        score: this.activeAssignmentScore.item.override_score ? this.activeAssignmentScore.item.override_score : this.originalScore
+        // '-' means no score yet (external assignments), so start with an empty box
+        score: this.activeAssignmentScore.item.override_score
+          ? this.activeAssignmentScore.item.override_score
+          : (String(this.originalScore).trim() === '-' ? '' : this.originalScore)
       })
       this.$bvModal.show('modal-override-assignment-score')
     },
@@ -297,6 +354,7 @@ export default {
       this.$bvModal.show('modal-override-submission-score')
     },
     async getAssignmentQuestionScoresByUser (timeSpent) {
+      this.timeSpent = timeSpent // so a refresh after uploading scores keeps the Time Spent view
       try {
         const { data } = await axios.get(`/api/scores/assignment/get-assignment-questions-scores-by-user/${this.assignmentId}/${timeSpent}/0`)
         console.log(data)
@@ -306,6 +364,8 @@ export default {
         }
         this.items = data.rows
         this.fields = data.fields
+        this.isExternal = Boolean(data.is_external)
+        this.externalSourcePoints = data.external_source_points
         this.submissionScoreOverrides = data.submission_score_overrides
         this.originalSubmissionScores = data.original_submission_scores
       } catch (error) {

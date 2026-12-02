@@ -49,6 +49,11 @@
                             :formative-question="true"
           />
           <ConsultInsight v-if="consultInsightUrl" style="font-size: 20px" :url="consultInsightUrl"/>
+          <ConsultInsight v-else-if="infoModalId"
+                          style="font-size: 20px"
+                          :modal-id="infoModalId"
+                          :tooltip="infoTooltip"
+          />
         </h1>
         <small class="text-muted">
         <span v-if="adaptId">ID: <span id="adapt-id">{{ adaptId }}</span>  <span class="text-info">
@@ -115,6 +120,15 @@ export default {
   },
   props: {
     consultInsightUrl: {
+      type: String,
+      default: ''
+    },
+    // an (i) like Consult Insight that opens a modal on the page instead
+    infoModalId: {
+      type: String,
+      default: ''
+    },
+    infoTooltip: {
       type: String,
       default: ''
     },

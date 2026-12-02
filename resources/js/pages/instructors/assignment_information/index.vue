@@ -18,7 +18,7 @@
       <div v-show="showPanel" class="row">
         <div class="col-md-3 col-xl-2 mt-2 mb-2">
           <div class="mb-1">
-            <b-button v-if="[2,5].includes(user.role)"
+            <b-button v-if="[2,5].includes(user.role) && !isExternal"
                       class="btn-block text-left view-questions-btn"
                       variant="link"
                       @click="viewQuestions"
@@ -31,7 +31,7 @@
             </b-button>
           </div>
           <div class="mb-1">
-            <b-button v-if="[2,5].includes(user.role)"
+            <b-button v-if="[2,5].includes(user.role) && !isExternal"
                       class="btn-block text-left"
                       variant="primary"
                       @click="getAssessmentsForAssignment(assignmentId)"
@@ -44,7 +44,7 @@
             </b-button>
           </div>
           <div>
-            <b-button v-if="[2,5].includes(user.role)"
+            <b-button v-if="[2,5].includes(user.role) && !isExternal"
                       class="btn-block text-left"
                       variant="info"
                       @click="openQuestionEditor()"
@@ -106,7 +106,7 @@
                   <span class="hover-underline"> Regrader</span>
                 </router-link>
               </li>
-              <li>
+              <li v-if="!isExternal">
                 <router-link
                   :to="{ name: 'assignment.grading.index', params: {assignmentId: assignmentId}}"
                   class="nav-link"
@@ -156,6 +156,23 @@ import CannotAddAssessmentToBetaAssignmentModal from '~/components/CannotAddAsse
 import CreateQuestion from '~/components/questions/CreateQuestion'
 import { updateModalToggleIndex } from '~/helpers/accessibility/fixCKEditor'
 
+const STATISTICS_TAB = {
+  icon: '',
+  name: 'Statistics',
+  route: 'instructors.assignments.statistics'
+}
+
+// Menu items and pages that don't apply to external assignments (no questions in ADAPT)
+const EXTERNAL_HIDDEN_TABS = ['Questions', 'Case Study Notes', 'Grader Access', 'Overrides', 'Submissions', 'Regrader']
+const EXTERNAL_HIDDEN_ROUTES = [
+  'instructors.assignments.questions',
+  'instructors.assignments.case.study.notes',
+  'instructors.assignments.grader_access',
+  'instructors.assignments.overrides',
+  'instructors.assignments.auto_graded_submissions',
+  'assignment.mass_grading.index'
+]
+
 export default {
   middleware: 'auth',
   components: {
@@ -170,7 +187,8 @@ export default {
     tabKey: 0,
     assignmentId: 0,
     isBetaAssignment: false,
-    courseId: 0
+    courseId: 0,
+    isExternal: false
   }),
   computed: {
     ...mapGetters({
@@ -181,7 +199,7 @@ export default {
     },
     isAdmin: () => window.config.isAdmin,
     tabs1 () {
-      return [
+      const tabs = [
         {
           icon: '',
           name: 'Case Study Notes',
@@ -198,9 +216,14 @@ export default {
           route: 'instructors.assignments.properties'
         }
       ]
+      // External assignments only have Statistics left from the second group, so it joins this one
+      if (this.isExternal) {
+        tabs.push(STATISTICS_TAB)
+      }
+      return tabs
     },
     tabs2 () {
-      return [
+      const tabs = [
         {
           icon: '',
           name: 'Grader Access',
@@ -216,12 +239,14 @@ export default {
           name: 'Submissions',
           route: 'instructors.assignments.auto_graded_submissions'
         },
-        {
-          icon: '',
-          name: 'Statistics',
-          route: 'instructors.assignments.statistics'
-        }
+        STATISTICS_TAB
       ]
+      return this.isExternal ? tabs.filter(tab => tab.name !== 'Statistics') : tabs
+    }
+  },
+  watch: {
+    '$route.name' () {
+      this.leavePagesNotUsedByExternalAssignments()
     }
   },
   mounted () {
@@ -252,7 +277,19 @@ export default {
         })
       }
     },
+    // external assignments have no questions, so pages about questions/grading send you to the gradebook
+    leavePagesNotUsedByExternalAssignments () {
+      if (!this.isExternal || !EXTERNAL_HIDDEN_ROUTES.includes(this.$route.name)) {
+        return
+      }
+      // role 5 users can't see the gradebook
+      const name = this.user.role === 5 ? 'instructors.assignments.properties' : 'instructors.assignments.gradebook'
+      this.$router.replace({ name, params: { assignmentId: this.assignmentId } })
+    },
     showTab (name) {
+      if (this.isExternal && EXTERNAL_HIDDEN_TABS.includes(name)) {
+        return false
+      }
       if (name === 'Lab Report') {
         return this.isAdmin || ['dlarsen@ucdavis.edu', 'bjcutler@ucdavis.edu'].includes(this.user.email)
       }
@@ -289,6 +326,8 @@ export default {
         this.assessmentType = data.assignment.assessment_type
         this.assessmentUrlType = this.assessmentType === 'learning tree' ? 'learning-trees' : 'questions'
         this.isLms = data.assignment.lms
+        this.isExternal = data.assignment.source === 'x'
+        this.leavePagesNotUsedByExternalAssignments()
       } catch (error) {
         this.$noty.error(error.message)
       }
