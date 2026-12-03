@@ -17,6 +17,7 @@ class ContactGrader extends Mailable
     public $name;
     public $email;
     public $link;
+    public $anonymous;
 
 
     /**
@@ -26,9 +27,11 @@ class ContactGrader extends Mailable
      * @param string $email
      * @param string $name
      * @param string $link
+     * @param bool $anonymous the grader can't see student names, so $name is a stand-in
      */
-    public function __construct(string $subject, string $text, string $email, string $name, string $link)
+    public function __construct(string $subject, string $text, string $email, string $name, string $link, bool $anonymous = false)
     {
+        $this->anonymous = $anonymous;
         $this->subject = $subject;
         $this->text = $text;
         $this->email = $email;
@@ -46,9 +49,9 @@ class ContactGrader extends Mailable
     public function build()
     {
 
+        //no reply-to: graders answer with Resolve, so the request is tracked and the student never sees who answered
         return $this->from('adapt@noreply.libretexts.org','ADAPT')
             ->view('emails.contact_grader')
-            ->replyTo($this->email, $this->name)
             ->with( ['name' => $this->name,
                 'subject' => $this->subject,
                 'text' => $this->text,

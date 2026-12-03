@@ -665,6 +665,13 @@ Route::group(['middleware' => ['auth:api', 'analytics','rate.limit.by.user']], f
     Route::patch('/sections/refresh-access-code/{section}', 'SectionController@refreshAccessCode');
 
     Route::patch('/submission-score-overrides', 'SubmissionScoreOverrideController@update');
+    Route::get('/regrade-requests/course/{course}', 'RegradeRequestController@index');
+    Route::get('/regrade-requests/mine/course/{course}', 'RegradeRequestController@mine');
+    Route::get('/regrade-requests/mine/assignment/{assignment}/question/{question}', 'RegradeRequestController@mineForQuestion');
+    Route::get('/regrade-requests/assignment/{assignment}/question/{question}/student/{student}', 'RegradeRequestController@forStudent');
+    Route::get('/regrade-requests/assignment/{assignment}/open-counts', 'RegradeRequestController@openCountsByQuestion');
+    Route::patch('/regrade-requests/{regradeRequest}/resolve', 'RegradeRequestController@resolve');
+    Route::patch('/regrade-requests/{regradeRequest}/reopen', 'RegradeRequestController@reopen');
     Route::delete('/submission-score-overrides/{assignment}/{question}/{studentUser}', 'SubmissionScoreOverrideController@destroy');
 
     Route::post('/assignment-sync-question/check-for-discuss-it-questions-over-multiple-assignment-questions', 'AssignmentSyncQuestionController@checkForDiscussItQuestionsOverMultipleAssignmentQuestions');

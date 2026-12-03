@@ -4,14 +4,18 @@ namespace App\Http\Controllers;
 
 
 use App\Exceptions\Handler;
+use App\Assignment;
+use App\Helpers\StudentAnonymizer;
 use App\Mail\ContactGrader;
 use \Exception;
 
 
 use App\Http\Requests\Send;
+use App\RegradeRequest;
 use App\User;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
 use App\Email;
@@ -61,9 +65,31 @@ class EmailController extends Controller
             return $response;
         }
         $data = $request->validated();
+        if (RegradeRequest::openRequestExists($assignment_id, $question_id, $request->user()->id)) {
+            $response['message'] = "You already have an open request for this question.  You'll get an email when your grader responds to it.";
+            return $response;
+        }
         try {
-            $to_email = User::find($to_user_id)->email;
+            DB::beginTransaction();
+            //recorded for the regrade request dashboard; the email still goes out as before
+            RegradeRequest::create([
+                'assignment_id' => $assignment_id,
+                'question_id' => $question_id,
+                'user_id' => $request->user()->id,
+                'to_user_id' => $to_user_id ?: null,
+                'subject' => $data['subject'],
+                'message' => $data['text'],
+                'status' => RegradeRequest::OPEN]);
+            $recipient = User::find($to_user_id);
+            $to_email = $recipient->email;
             $from_name = $request->user()->first_name . ' ' . $request->user()->last_name;
+            //a grader who can't see names gets the student's stand-in name and no address to reply to;
+            //they answer with Resolve, which emails the student without the grader's name
+            $assignment = Assignment::find($assignment_id);
+            $anonymous = StudentAnonymizer::hiddenFrom($recipient, $assignment);
+            if ($anonymous) {
+                $from_name = StudentAnonymizer::fullName($assignment_id, $request->user()->id);
+            }
             $from_email = $request->user()->email;
             $student_user_id = Auth::user()->id;
             if ( $request->user()->fake_student){
@@ -71,11 +97,12 @@ class EmailController extends Controller
             }
             $link = $request->getSchemeAndHttpHost() . "/assignments/$assignment_id/grading/$question_id/$student_user_id";
             Mail::to($to_email)
-                ->send(new ContactGrader($data['subject'], $data['text'], $from_email, $from_name, $link));
-
+                ->send(new ContactGrader($data['subject'], $data['text'], $from_email, $from_name, $link, $anonymous));
+            DB::commit();
             $response['type'] = 'success';
             $response['message'] = 'Thank you for your message!  Please expect a response within 1 business day.';
         } catch (Exception $e) {
+            DB::rollback();
             $h = new Handler(app());
             $h->report($e);
             $response['message'] = "There was an error sending the email.  Please try again.";

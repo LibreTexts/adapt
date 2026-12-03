@@ -3,6 +3,9 @@
 <strong>{{ $text  }} </strong>
 <br>
 <p>Assuming that you're logged into ADAPT, you can view the submission by visiting
-  <a href="{{ $link  }}">{{$link}}</a>.  In addition, you can reply directly to the student via this email.</p>
+  <a href="{{ $link  }}">{{$link}}</a>.</p>
+<p>Replies to this email don't reach the student. To answer, use <strong>Resolve</strong> on the Regrade Requests
+  page or in the Open Grader. Your reply is emailed to the student without your name, and the request is marked as
+  answered.</p>
 
 -ADAPT Support

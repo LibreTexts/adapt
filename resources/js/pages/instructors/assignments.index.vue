@@ -44,6 +44,19 @@
           >
             Gradebook
           </b-button>
+          <b-button v-if="!course.formative && [2,4].includes(user.role)"
+                    v-b-tooltip.hover.bottom="'Messages students sent with Contact Grader'"
+                    class="ml-1"
+                    size="sm"
+                    variant="outline-primary"
+                    :aria-label="`Regrade requests, ${openRegradeRequestCount} open`"
+                    @click="$router.push(`/courses/${courseId}/regrade-requests`)"
+          >
+            Regrade Requests
+            <b-badge v-if="openRegradeRequestCount" variant="danger" class="ml-1">
+              {{ openRegradeRequestCount }}
+            </b-badge>
+          </b-button>
           <b-button v-if="user && user.role === 2"
                     v-b-tooltip.hover.bottom="'Course properties: settings for the whole course'"
                     :class="{ 'ml-1': !course.formative }"
@@ -1742,6 +1755,15 @@
               >
                 {{ assignment.name }} will not be included when computing the final weighted average.
               </b-tooltip>
+              <!-- open regrade requests for this assignment; opens the dashboard filtered to it -->
+              <router-link v-if="openRegradeRequestsByAssignment[assignment.id]"
+                           :to="{ name: 'regrade_requests.index', params: { courseId }, query: { assignment: assignment.id } }"
+                           class="badge badge-warning ml-1"
+                           :aria-label="`${openRegradeRequestsByAssignment[assignment.id]} open regrade ${openRegradeRequestsByAssignment[assignment.id] === 1 ? 'request' : 'requests'} for ${assignment.name}`"
+              >
+                {{ openRegradeRequestsByAssignment[assignment.id] }} open
+                {{ openRegradeRequestsByAssignment[assignment.id] === 1 ? 'request' : 'requests' }}
+              </router-link>
               <span v-if="canvasSyncRows[assignment.id] && canvasSyncRows[assignment.id].pending">
                 <b-badge :id="`canvas-pending-${assignment.id}`"
                          variant="warning"
@@ -2337,6 +2359,8 @@ export default {
     return { title: `${this.course.name} - assignments` }
   },
   data: () => ({
+    openRegradeRequestCount: 0,
+    openRegradeRequestsByAssignment: {},
     openEndedQuestionsInRealTimeAssignmentExist: false,
     clickerQuestionsExist: false,
     discussItQuestionsExist: false,
@@ -2690,6 +2714,9 @@ export default {
         return false
       }
       await this.getAssignments()
+      if (!this.course.formative && [2, 4].includes(this.user.role)) {
+        this.getOpenRegradeRequestCount()
+      }
       this.currentOrderedAssignments = this.assignments
       this.$nextTick(() => {
         this.initAssignmentSortable()
@@ -3806,6 +3833,22 @@ What assignment parameters??? */
     },
     getGradeBook () {
       this.$router.push(`/courses/${this.courseId}/gradebook`)
+    },
+    // the number on the Regrade Requests button; it's only a hint, so errors are ignored
+    async getOpenRegradeRequestCount () {
+      try {
+        const { data } = await axios.get(`/api/regrade-requests/course/${this.courseId}`)
+        if (data.type === 'success') {
+          const open = data.regrade_requests.filter(request => request.status === 'open')
+          this.openRegradeRequestCount = open.length
+          const byAssignment = {}
+          open.forEach(request => {
+            byAssignment[request.assignment_id] = (byAssignment[request.assignment_id] || 0) + 1
+          })
+          this.openRegradeRequestsByAssignment = byAssignment
+        }
+      } catch (error) {
+      }
     },
     getLockedQuestionsMessage (assignment) {
       if ((Number(assignment.has_submissions_or_file_submissions))) {

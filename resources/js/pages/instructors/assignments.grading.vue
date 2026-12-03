@@ -642,6 +642,18 @@
                   @change="processing=true;getGrading()"
                 />
               </b-col>
+              <!-- which questions have open regrade requests; each one jumps to that question -->
+              <b-col v-if="openRegradeCounts.length" class="small d-flex align-items-center flex-wrap">
+                <span class="text-muted mr-1">Open regrade requests:</span>
+                <span v-for="(count, index) in openRegradeCounts" :key="`open-regrade-count-${count.question_id}`">
+                  <b-link href="#"
+                          :class="{ 'font-weight-bold': +count.question_id === +questionView }"
+                          @click.prevent="goToQuestionWithOpenRequests(count.question_id)"
+                  >Question {{ count.question_number }} ({{ count.open_count }})</b-link><span
+                  v-if="index < openRegradeCounts.length - 1" class="mr-1"
+                >,</span>
+                </span>
+              </b-col>
               <!-- loading is shown where the grading panels go (grading-loading-placeholder) -->
             </b-form-row>
           </b-form-group>
@@ -780,6 +792,12 @@
             Loading&hellip;
           </div>
           <b-container v-show="!processing" :fluid="splitView">
+            <GraderStudentMessages v-if="grading.length && grading[currentStudentPage - 1]"
+                                   :assignment-id="+assignmentId"
+                                   :question-id="+questionView"
+                                   :student-user-id="+grading[currentStudentPage - 1].student.user_id"
+                                   @changed="getOpenRegradeCounts"
+            />
             <div
               v-if="grading[currentStudentPage - 1]['open_ended_submission']['late_file_submission'] !== false"
             >
@@ -2007,6 +2025,7 @@ import { fixInvalid } from '~/helpers/accessibility/FixInvalid'
 import AllFormErrors from '~/components/AllFormErrors'
 import SolutionFileHtml from '../../components/SolutionFileHtml'
 import GraderSolutionCard from '../../components/GraderSolutionCard'
+import GraderStudentMessages from '../../components/GraderStudentMessages'
 import Report from '../../components/Report.vue'
 import ModalOverrideSubmissionScore from '../../components/ModalOverrideSubmissionScore.vue'
 import { h5pOnLoadCssUpdates, webworkOnLoadCssUpdates, applyWarningsVisibility } from '~/helpers/CSSUpdates'
@@ -2047,6 +2066,7 @@ export default {
     Report,
     SolutionFileHtml,
     GraderSolutionCard,
+    GraderStudentMessages,
     Loading,
     ToggleButton,
     ckeditor: CKEditor.component,
@@ -2178,6 +2198,7 @@ export default {
     processing: false,
     questionView: '',
     questionOptions: [],
+    openRegradeCounts: [],
     richTextFeedback: null,
     plainTextFeedback: null,
     cannedResponse: null,
@@ -2457,6 +2478,23 @@ export default {
         }
       })
       window.dispatchEvent(new Event('resize'))
+    },
+    // only a convenience, so errors just leave it empty
+    async getOpenRegradeCounts () {
+      try {
+        const { data } = await axios.get(`/api/regrade-requests/assignment/${this.assignmentId}/open-counts`)
+        this.openRegradeCounts = data.type === 'success' ? data.open_counts : []
+      } catch (error) {
+        this.openRegradeCounts = []
+      }
+    },
+    goToQuestionWithOpenRequests (questionId) {
+      if (+questionId === +this.questionView || !this.questionOptions.find(option => +option.value === +questionId)) {
+        return
+      }
+      this.questionView = this.questionOptions.find(option => +option.value === +questionId).value
+      this.processing = true
+      this.getGrading()
     },
     addGlow,
     downloadSubmissionFile,
@@ -3481,6 +3519,7 @@ export default {
           return false
         }
         this.questionView = this.questionOptions[0].value
+        this.getOpenRegradeCounts()
         let sections = data.sections
         this.hasMultipleSections = sections.length > 1
         if (this.hasMultipleSections) {
