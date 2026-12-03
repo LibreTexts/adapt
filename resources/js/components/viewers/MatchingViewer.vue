@@ -9,7 +9,7 @@
           Term to match
         </th>
         <th scope="col" class="matching-table__match">
-          Chosen match
+          {{ showAnswer ? 'Correct match' : 'Chosen match' }}
         </th>
       </tr>
       </thead>
@@ -19,7 +19,13 @@
           <div v-html="formatQuestionMediaPlayer(item.termToMatch, mediaUploads)"/>
         </th>
         <td :class="qtiJson.studentResponse ? 'd-flex' : ''">
-          <div class="matching-choice">
+          <!-- Correct answer: show each match in its slot, with nothing to choose -->
+          <div v-if="showAnswer"
+               class="matching-answer"
+               :data-term="item.identifier"
+               v-html="formatQuestionMediaPlayer(getChosenMatchTerm(item), mediaUploads)"
+          />
+          <div v-else class="matching-choice">
             <b-dropdown :id="`matching-answer-${item.identifier}`"
                         :ref="`dropdown-${item.identifier}`"
                         :html="getChosenMatch(item)"
@@ -82,10 +88,12 @@
                                   scale="1.5"
             />
           </div>
-          <input type="hidden" class="form-control is-invalid">
-          <div class="help-block invalid-feedback">
-            {{ item.errorMessage }}
-          </div>
+          <template v-if="!showAnswer">
+            <input type="hidden" class="form-control is-invalid">
+            <div class="help-block invalid-feedback">
+              {{ item.errorMessage }}
+            </div>
+          </template>
         </td>
       </tr>
       </tbody>
@@ -136,6 +144,11 @@ export default {
     mediaUploads: {
       type: Array,
       default: () => []
+    },
+    // The correct answer is being shown (the answer is in qtiJson.studentResponse): matches aren't selectable
+    showAnswer: {
+      type: Boolean,
+      default: false
     }
   },
   data: () => ({
@@ -190,8 +203,12 @@ export default {
         this.termsToMatch[i].errorMessage = ''
       }
     }
-    if (this.qtiJson.studentResponse) {
-      console.log(this.qtiJson.studentResponse)
+    if (this.showAnswer) {
+      this.$nextTick(() => {
+        this.convertMathJaxV2ToV3(this.$el)
+        Promise.resolve(this.typesetMath(this.$el)).catch(error => console.error(error))
+      })
+    } else if (this.qtiJson.studentResponse) {
       // previously saved matches are shown in the buttons too
       this.$nextTick(() => this.termsToMatch.forEach(item => {
         if (item.chosenMatchIdentifier !== null) {
@@ -320,6 +337,22 @@ export default {
 .matching-choice {
   flex-shrink: 0;
   max-width: calc(100% - 2.5rem);
+}
+.matching-answer {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid #28a745;
+  border-radius: 4px;
+  background-color: #d4edda;
+}
+.matching-answer >>> p:last-child {
+  margin-bottom: 0;
+}
+.matching-answer >>> img {
+  max-width: 100%;
+  height: auto;
 }
 .matching-dropdown >>> .btn {
   white-space: normal;

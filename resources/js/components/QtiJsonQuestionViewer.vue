@@ -218,6 +218,7 @@
                           :qti-json="JSON.parse(qtiJson)"
                           :media-uploads="resolvedMediaUploads"
                           :show-submit="showSubmit"
+                          :show-answer="showQtiAnswer && previewOrSolution"
           />
           <MultipleChoiceTrueFalseViewer v-if="['true_false','multiple_choice'].includes(questionType)"
                                          ref="multipleChoiceTrueFalseViewer"
