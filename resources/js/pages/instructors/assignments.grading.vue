@@ -1852,7 +1852,7 @@
                                     size="sm"
                                     @click="openUploadFileModal()"
                                   >
-                                    Upload Feedback File
+                                    <b-icon-upload class="mr-1" aria-hidden="true"/>Upload Feedback File
                                   </b-button>
 
                                   <b-button

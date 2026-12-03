@@ -15,7 +15,7 @@
       <a class="btn btn-sm btn-primary link-outline-primary-btn float-right"
          :href="`/api/assignments/download-users-for-assignment-override/${assignmentId}`"
       >
-        Download Template
+        <b-icon-download class="mr-1" aria-hidden="true"/>Download Template
       </a>
     </div>
     <div class="mb-3">
@@ -40,7 +40,7 @@
       <div class="text-right mt-2">
         <b-button size="sm" variant="info" :disabled="!file || uploading" @click="upload">
           <b-spinner v-if="uploading" small type="grow"/>
-          Upload
+          <b-icon-upload v-else class="mr-1" aria-hidden="true"/>Upload
         </b-button>
       </div>
     </div>

@@ -140,12 +140,12 @@
                           class="mr-1"
                           @click="openOverrideAssignmentScoresModal"
                 >
-                  Upload Scores
+                  <b-icon-upload class="mr-1" aria-hidden="true"/>Upload Scores
                 </b-button>
                 <a class="btn btn-sm btn-primary link-outline-primary-btn"
                    :href="`/api/scores/${courseId}/${sectionId}/1`"
                 >
-                  Download Scores
+                  <b-icon-download class="mr-1" aria-hidden="true"/>Download Scores
                 </a>
               </div>
             </b-row>
@@ -345,7 +345,7 @@
          :href="`/api/scores/${courseId}/${sectionId}/1`"
          @click="downloadedCurrentGradeBookSpreadsheet = true"
       >
-        Download Scores
+        <b-icon-download class="mr-1" aria-hidden="true"/>Download Scores
       </a>
       <div v-show="downloadedCurrentGradeBookSpreadsheet">
         <p class="font-weight-bold">
@@ -365,13 +365,13 @@
                  :href="`/api/assignments/download-users-for-assignment-override/${assignmentId}`"
                  @click="downloadedAssignmentUsers= true"
               >
-                Download
+                <b-icon-download class="mr-1" aria-hidden="true"/>Download
               </a>
               <a v-if="!assignmentId"
                  class="float-right mb-2 btn btn-sm btn-primary link-outline-primary-btn"
                  @click.prevent="showChooseAnAssignmentMessage()"
               >
-                Download
+                <b-icon-download class="mr-1" aria-hidden="true"/>Download
               </a>
             </b-col>
           </b-form-row>
@@ -402,7 +402,7 @@
                         :disabled="assignmentOverrideScoresFileForm.overrideScoresFile.length === 0"
                         @click="handleOk"
               >
-                Upload scores
+                <b-icon-upload class="mr-1" aria-hidden="true"/>Upload scores
               </b-button>
             </b-row>
           </b-container>

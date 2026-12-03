@@ -1,12 +1,14 @@
 <template>
   <div>
-    <table id="matching-table" class="table table-striped">
+    <!-- Fixed column widths: with automatic ones, the columns resized whenever a chosen match changed a button's
+         width, so every dropdown in the column jumped sideways -->
+    <table id="matching-table" class="table table-striped matching-table">
       <thead>
       <tr>
-        <th scope="col">
+        <th scope="col" class="matching-table__term">
           Term to match
         </th>
-        <th scope="col">
+        <th scope="col" class="matching-table__match">
           Chosen match
         </th>
       </tr>
@@ -17,7 +19,7 @@
           <div v-html="formatQuestionMediaPlayer(item.termToMatch, mediaUploads)"/>
         </th>
         <td :class="qtiJson.studentResponse ? 'd-flex' : ''">
-          <div>
+          <div class="matching-choice">
             <b-dropdown :id="`matching-answer-${item.identifier}`"
                         :ref="`dropdown-${item.identifier}`"
                         :html="getChosenMatch(item)"
@@ -303,6 +305,31 @@ export default {
 </script>
 
 <style scoped>
+.matching-table {
+  table-layout: fixed;
+}
+.matching-table__term {
+  width: 45%;
+}
+.matching-table__match {
+  width: 55%;
+}
+
+/* A long chosen match wraps inside its column instead of widening it. The choice keeps its natural width (it isn't
+   squeezed by the error message next to it once an answer is saved) and leaves room for the check mark. */
+.matching-choice {
+  flex-shrink: 0;
+  max-width: calc(100% - 2.5rem);
+}
+.matching-dropdown >>> .btn {
+  white-space: normal;
+  text-align: left;
+}
+.matching-dropdown >>> .btn img {
+  max-width: 100%;
+  height: auto;
+}
+
 /* Wider menu when media players are present */
 .matching-dropdown-wide-menu {
   min-width: 480px !important;

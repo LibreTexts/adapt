@@ -102,13 +102,13 @@
               class="mr-1"
               @click="$bvModal.show('modal-upload-assignment-scores')"
             >
-              Upload Scores
+              <b-icon-upload class="mr-1" aria-hidden="true"/>Upload Scores
             </b-button>
             <a
               class="btn btn-sm btn-primary link-outline-primary-btn"
               :href="`/api/scores/assignment/get-assignment-questions-scores-by-user/${assignmentId}/0/1`"
             >
-              Download Scores
+              <b-icon-download class="mr-1" aria-hidden="true"/>Download Scores
             </a>
           </div>
         </div>
