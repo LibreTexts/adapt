@@ -218,6 +218,19 @@
             >
               Progress Report
             </b-button>
+            <!-- only once the student has sent a message with Contact Grader -->
+            <b-button v-if="myRequestCount"
+                      class="mb-2"
+                      :class="scoreInfoByAssignmentGroup.length && showProgressReport ? 'ml-2' : 'ml-auto'"
+                      variant="outline-primary"
+                      size="sm"
+                      @click="$router.push(`/students/courses/${courseId}/requests`)"
+            >
+              Messages to Grader
+              <b-badge v-if="myOpenRequestCount" variant="warning" class="ml-1">
+                {{ myOpenRequestCount }} open
+              </b-badge>
+            </b-button>
           </div>
           <div v-show="showNoMatchingMessage">
             <b-alert show variant="info">
@@ -371,6 +384,8 @@ export default {
     return { title: 'My Assignments' }
   },
   data: () => ({
+    myRequestCount: 0,
+    myOpenRequestCount: 0,
     assignmentLevelOverrides: [],
     redirectToClickerModalKey: 0,
     clickerAssignmentId: 0,
@@ -494,11 +509,23 @@ export default {
   },
   async mounted () {
     this.courseId = this.$route.params.courseId
+    this.getMyRequestCounts()
     await this.getAssignmentStatusesByCourseAndUser()
     await this.getScoresByUser()
     await this.initClickerAssignmentsForEnrolledAndOpenCourses()
   },
   methods: {
+    // shows the Messages to Grader button; it's only a convenience, so errors are ignored
+    async getMyRequestCounts () {
+      try {
+        const { data } = await axios.get(`/api/regrade-requests/mine/course/${this.courseId}`)
+        if (data.type === 'success') {
+          this.myRequestCount = data.regrade_requests.length
+          this.myOpenRequestCount = data.regrade_requests.filter(request => request.status === 'open').length
+        }
+      } catch (error) {
+      }
+    },
     downloadSolutionFile,
     downloadFile,
     submitUploadFile,

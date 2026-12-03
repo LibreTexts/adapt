@@ -282,6 +282,13 @@ class BreadcrumbController extends Controller
                                 'href' => "/students/courses/{$course->id}/assignments",
                                 'active' => true];
                             break;
+                        case('students.regrade_requests.index'):
+                            $breadcrumbs[] = ['text' => $course->name,
+                                'href' => "/students/courses/{$course->id}/assignments"];
+                            $breadcrumbs[] = ['text' => 'Messages to Grader',
+                                'href' => "#",
+                                'active' => true];
+                            break;
                         case('students.assignments.summary'):
                         case('instructors.assignments.summary'):
                         case('instructors.assignments.properties'):
@@ -340,6 +347,14 @@ class BreadcrumbController extends Controller
                             $breadcrumbs[] = ['text' => $course->name,
                                 'href' => "/instructors/courses/{$course->id}/assignments"];
                             $breadcrumbs[] = ['text' => 'Gradebook',
+                                'href' => "#",
+                                'active' => true];
+                            break;
+                        case('regrade_requests.index'):
+                            $check_co_instructor = true;
+                            $breadcrumbs[] = ['text' => $course->name,
+                                'href' => "/instructors/courses/{$course->id}/assignments"];
+                            $breadcrumbs[] = ['text' => 'Regrade Requests',
                                 'href' => "#",
                                 'active' => true];
                             break;

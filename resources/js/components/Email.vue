@@ -269,6 +269,7 @@ export default {
         console.log(data)
         if (data.type === 'success') {
           this.$bvModal.hide(this.id)
+          this.$emit('sent')
         }
         this.$noty[data.type](data.message)
       } catch (error) {

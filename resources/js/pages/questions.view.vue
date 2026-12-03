@@ -1403,6 +1403,7 @@
            title="Contact Grader"
            type="contact_grader"
            :subject="emailToGraderSubject"
+           @sent="getQuestionMessages"
     />
     <CannotAddAssessmentToBetaAssignmentModal/>
     <b-modal
@@ -3764,6 +3765,32 @@
                       </b-button>
                     </span>
                   </div>
+                  <!-- the student's messages to their grader about this question (LMS students only see this page) -->
+                  <b-card v-if="questionMessages.length && !blockedPendingTimerStart"
+                          class="mt-2 mb-2 question-messages"
+                          header-html="<h2 class=&quot;h7 mb-0&quot;>Messages to Grader</h2>"
+                  >
+                    <div v-for="(message, index) in questionMessages"
+                         :key="`question-message-${message.id}`"
+                         :class="{ 'border-top pt-2 mt-2': index > 0 }"
+                    >
+                      <div class="small text-muted">
+                        Sent {{ message.created_at_formatted }}
+                        <b-badge v-if="message.status === 'open'" variant="warning" class="ml-1">
+                          Waiting for a reply
+                        </b-badge>
+                        <b-badge v-else variant="success" class="ml-1">
+                          Answered {{ message.resolved_at_formatted }}
+                        </b-badge>
+                      </div>
+                      <div class="question-message-text">{{ message.message }}</div>
+                      <!-- a reopened message keeps the reply already sent -->
+                      <div v-if="message.response" class="mt-1">
+                        <strong>{{ message.status === 'open' ? 'Earlier reply:' : 'Reply:' }}</strong>
+                        <span class="question-message-text">{{ message.response }}</span>
+                      </div>
+                    </div>
+                  </b-card>
                   <div>
                     <div
                       v-if="openEndedSubmissionType === 'rich text' && user.role === 2 && !inIFrame && !isInstructorWithAnonymousView"
@@ -4362,6 +4389,7 @@ export default {
     adaptId: '',
     ckeditor: {},
     isLoading: true,
+    questionMessages: [],
     activeId: 0,
     learningTreeSrc: '',
     assignmentInformationMarginBottom: 'mb-3',
@@ -4554,6 +4582,13 @@ export default {
     ...mapGetters({
       user: 'auth/user'
     }),
+    // which question's messages to grader are showing
+    questionMessagesKey () {
+      const question = Array.isArray(this.questions) ? this.questions[this.currentPage - 1] : null
+      return this.user && this.user.role === 3 && !this.user.fake_student && question
+        ? `${this.assignmentId}-${question.id}`
+        : ''
+    },
     // Questions a compiled PDF page can be assigned to: only those set up as file uploads
     // (rich text and audio questions are excluded).
     eligiblePdfQuestions () {
@@ -4677,6 +4712,9 @@ export default {
     }
   },
   watch: {
+    questionMessagesKey: function () {
+      this.getQuestionMessages()
+    },
     openEndedSubmissionType: function (newVal, oldVal) {
       this.originalOpenEndedSubmissionType = oldVal
     },
@@ -7188,6 +7226,23 @@ export default {
       this.emailToGraderSubject = `${courseName} ${this.name}, Question #${this.currentPage}`
     },
 
+    // only a convenience, so errors just leave it empty
+    async getQuestionMessages () {
+      const key = this.questionMessagesKey
+      this.questionMessages = []
+      if (!key) {
+        return
+      }
+      const questionId = this.questions[this.currentPage - 1].id
+      try {
+        const { data } = await axios.get(`/api/regrade-requests/mine/assignment/${this.assignmentId}/question/${questionId}`)
+        if (data.type === 'success' && key === this.questionMessagesKey) {
+          this.questionMessages = data.regrade_requests
+        }
+      } catch (error) {
+        this.questionMessages = []
+      }
+    },
     async openContactGraderModal (type = 'open-ended') {
       const { data } = await axios.get(`/api/contact-grader-overrides/${this.assignmentId}`)
       if (data.type === 'error') {
@@ -8188,6 +8243,13 @@ export default {
 }
 </script>
 <style scoped>
+/* below the floated Contact Grader button, not beside it */
+.question-messages {
+  clear: both;
+}
+.question-message-text {
+  white-space: pre-wrap;
+}
 .radio-wrapper {
   display: flex;
   justify-content: center;

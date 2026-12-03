@@ -2222,6 +2222,7 @@ class CourseController extends Controller
                 'pending_question_revisions',
                 'release_assignment_contacted_instructors',
                 'submission_score_overrides',
+                'regrade_requests',
                 'rubric_points_breakdowns',
                 'maximum_number_of_allowed_attempts_notifications',
                 'submitted_works',

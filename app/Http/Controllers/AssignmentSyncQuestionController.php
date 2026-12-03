@@ -3480,6 +3480,10 @@ class AssignmentSyncQuestionController extends Controller
                 ->id;
 
             Helper::removeAllStudentSubmissionTypesByAssignmentAndQuestion($assignment->id, $question->id);
+            //the question is leaving the assignment, so students' messages about it go too
+            DB::table('regrade_requests')->where('assignment_id', $assignment->id)
+                ->where('question_id', $question->id)
+                ->delete();
             $assignment_question_learning_tree = DB::table('assignment_question_learning_tree')
                 ->where('assignment_question_id', $assignment_question_id)
                 ->first();

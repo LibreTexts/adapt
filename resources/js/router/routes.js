@@ -18,6 +18,11 @@ let student_paths = [
     component: page('students/assignments.index.vue')
   },
   {
+    path: '/students/courses/:courseId/requests',
+    name: 'students.regrade_requests.index',
+    component: page('students/regrade_requests.index.vue')
+  },
+  {
     path: '/students/assignments/:assignmentId/init-formative/:questionId?',
     name: 'assignments.init-formative',
     component: page('students/init_formative_assignment.vue')
@@ -154,6 +159,11 @@ let instructor_paths = [
     path: '/courses/:courseId/gradebook',
     name: 'gradebook.index',
     component: page('instructors/gradebook.index.vue')
+  },
+  {
+    path: '/courses/:courseId/regrade-requests',
+    name: 'regrade_requests.index',
+    component: page('instructors/regrade_requests.index.vue')
   },
   {
     path: '/instructors/courses/:courseId/assignments',

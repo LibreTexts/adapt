@@ -193,6 +193,7 @@ class Assignment extends Model
             'extensions',
             'scores',
             'submission_score_overrides',
+            'regrade_requests',
             'submission_files',
             'submissions',
             'can_give_ups',
@@ -1471,6 +1472,7 @@ class Assignment extends Model
         $ltiGradePassback->where('user_id', $user->id)->whereIn('assignment_id', $assignments_to_remove_ids)->delete();
         $seed->where('user_id', $user->id)->whereIn('assignment_id', $assignments_to_remove_ids)->delete();
         foreach (['submission_score_overrides',
+                     'regrade_requests',
                      'review_histories',
                      'assignment_question_time_on_tasks',
                      'randomized_assignment_questions'] as $table) {
