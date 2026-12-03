@@ -348,6 +348,13 @@ img {
   max-height: 100%;
 }
 
+/* An image with width and height attributes (as the editor saves them) keeps its proportions when max-width shrinks
+   it; otherwise the attribute's height stays and the image is squeezed. :where() keeps this rule's specificity at zero,
+   so any page's own height for an image still wins. */
+:where(img[width][height]) {
+  height: auto;
+}
+
 .mt-responsive-table {
   table-layout: fixed;
   width: 100% !important;

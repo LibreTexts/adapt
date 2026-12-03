@@ -21,7 +21,7 @@
              ref="solutionHtml"
              :key="`grader-solution-html-${questionId}`"
              class="grader-solution-html"
-             v-html="solution.solution_html"
+             v-html="solutionHtml"
         />
         <div v-if="isUploadedFile">
           <audio-player v-if="isAudio" :src="solution.solution_file_url"/>
@@ -122,6 +122,28 @@ export default {
     },
     forgeSolutionHtml () {
       return this.isForgeAnswer ? (this.parsedQtiAnswer.solution_html || '') : ''
+    },
+    // Solutions start with their own big "Solution" heading (often inside <div class="mt-section">, after an empty
+    // <span id="Solution">); the card already has that title, so the first heading that just says "Solution" goes
+    solutionHtml () {
+      const html = this.solution.solution_html || ''
+      try {
+        const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html')
+        const root = doc.body.firstElementChild
+        const heading = [...root.querySelectorAll('h1, h2, h3')]
+          .find(element => element.textContent.trim().toLowerCase() === 'solution')
+        if (!heading) {
+          return html
+        }
+        const previous = heading.previousElementSibling
+        if (previous && previous.tagName === 'SPAN' && previous.id === 'Solution' && !previous.textContent.trim()) {
+          previous.remove()
+        }
+        heading.remove()
+        return root.innerHTML
+      } catch (error) {
+        return html
+      }
     },
     // the card only shows when there is something to show
     hasSolution () {

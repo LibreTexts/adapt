@@ -1046,240 +1046,259 @@
               >
                 <b-row>
                   <b-col cols="12" :lg="splitView ? 12 : 6">
-                    <b-card ref="questionCard" class="mb-3" header="default" :header-html="questionHeader">
-                      <b-card-text>
-                        <div v-if="grading[currentStudentPage - 1]['technology_iframe']
-                               && technology === 'h5p'
-                               && grading[currentStudentPage - 1]['auto_graded_submission']['submission']"
-                             class="border-bottom border-gray-200 pb-3"
+                    <b-card ref="questionCard" class="mb-3" no-body>
+                      <b-card-header class="d-flex align-items-center justify-content-between">
+                        <span v-html="questionHeader"/>
+                        <b-button size="sm"
+                                  variant="link"
+                                  class="p-0"
+                                  :aria-expanded="questionCardShown ? 'true' : 'false'"
+                                  aria-controls="grader-question-card-body"
+                                  @click="toggleQuestionCard"
                         >
-                          <div v-if="grading[currentStudentPage - 1]['auto_graded_submission']
-                            && grading[currentStudentPage - 1]['auto_graded_submission']['submission']"
-                          >
-                            <span class="font-weight-bold">Student Submission: </span> <span
-                            v-html="grading[currentStudentPage - 1]['auto_graded_submission']['submission']"
-                          />
-                          </div>
-                        </div>
-                        <div v-if="grading[currentStudentPage - 1]['non_technology_iframe_src']">
-                          <iframe
-                            id="open_ended_question_text"
-                            :key="`non-technology-iframe-${grading[currentStudentPage - 1]['non_technology_iframe_src']}`"
-                            v-resize="{ log: false }"
-                            aria-label="open_ended_question_text"
-                            style="height: 30px"
-                            width="100%"
-                            scrolling="no"
-                            :src="grading[currentStudentPage - 1]['non_technology_iframe_src']"
-                            frameborder="0"
-                          />
-                        </div>
-                        <div v-if="isDiscussIt">
-                          <!-- shown while the student's requirements are being checked, instead of an empty card -->
-                          <div v-if="!showDiscussIt" class="text-center text-muted py-4">
-                            <b-spinner small type="grow" class="mr-1"/>
-                            Loading comments...
-                          </div>
-                          <div v-show="showDiscussIt">
-                            <ul v-show="discussItCompletionCriteria" style="list-style: none;">
-                              <li>
-                                <CompletedIcon
-                                  :completed="discussItRequirementsInfo.satisfied_min_number_of_initiated_discussion_threads_requirement"
-                                />
-                                <span
-                                  :class="discussItRequirementsInfo.satisfied_min_number_of_initiated_discussion_threads_requirement ? 'text-success' : 'text-danger'"
-                                >
-                                    Initiated {{ discussItRequirementsInfo.number_of_initiated_discussion_threads }} discussion thread<span
-                                  v-if="+discussItRequirementsInfo.number_of_initiated_discussion_threads !== 1"
-                                >s</span>,
-                                    with {{ discussItRequirementsInfo.min_number_of_initiated_discussion_threads }} required.
-                                  </span>
-                              </li>
-                              <li>
-                                <CompletedIcon
-                                  :completed="discussItRequirementsInfo.satisfied_min_number_of_replies_requirement"
-                                />
-                                <span
-                                  :class="discussItRequirementsInfo.satisfied_min_number_of_replies_requirement ? 'text-success' : 'text-danger'"
-                                >
-                                    Submitted {{
-                                    discussItRequirementsInfo.number_of_replies_that_satisfied_the_requirements
-                                  }}
-                                    {{
-                                    +discussItRequirementsInfo.number_of_replies_that_satisfied_the_requirements !== 1 ? 'replies' : 'reply'
-                                  }},
-                                    with {{ discussItRequirementsInfo.min_number_of_replies }} required.
-                                  </span>
-                              </li>
-                              <li v-show="discussItRequirementsInfo.min_number_of_initiate_or_reply_in_threads > 0">
-                                <CompletedIcon
-                                  :completed="discussItRequirementsInfo.satisfied_min_number_of_initiate_or_reply_in_threads_requirement"
-                                />
-                                <span
-                                  :class="discussItRequirementsInfo.satisfied_min_number_of_initiate_or_reply_in_threads_requirement ? 'text-success' : 'text-danger'"
-                                >
-                                    Initiated or replied to {{
-                                    discussItRequirementsInfo.number_of_initiate_or_reply_in_threads_that_satisfied_the_requirements
-                                  }} discussion thread<span
-                                  v-if="+discussItRequirementsInfo.number_of_initiate_or_reply_in_threads_that_satisfied_the_requirements !== 1"
-                                >s</span>,
-                                    with {{ discussItRequirementsInfo.min_number_of_initiate_or_reply_in_threads }} required.
-                                  </span>
-                              </li>
-                              <li v-show="discussItRequirementsInfo.min_number_of_attached_files > 0">
-                                <CompletedIcon
-                                  :completed="discussItRequirementsInfo.satisfied_min_number_of_attached_files_requirement"
-                                />
-                                <span
-                                  :class="discussItRequirementsInfo.satisfied_min_number_of_attached_files_requirement ? 'text-success' : 'text-danger'"
-                                >
-                                  Attached {{ discussItRequirementsInfo.number_of_attached_files }}
-                                  file<span v-if="+discussItRequirementsInfo.number_of_attached_files !== 1">s</span>,
-                                  with {{ discussItRequirementsInfo.min_number_of_attached_files }} required.
-                                </span>
-                              </li>
-
-                            </ul>
-
-                            <div
-                              v-if="discussionsByUserId.find(value => value.user_id === grading[currentStudentPage - 1].student.user_id).comments"
+                          {{ questionCardShown ? 'Hide' : 'Show' }}
+                        </b-button>
+                      </b-card-header>
+                      <b-collapse id="grader-question-card-body"
+                                  :visible="questionCardShown"
+                                  @shown="onQuestionCardShown"
+                      >
+                        <b-card-body>
+                          <b-card-text>
+                            <div v-if="grading[currentStudentPage - 1]['technology_iframe']
+                                   && technology === 'h5p'
+                                   && grading[currentStudentPage - 1]['auto_graded_submission']['submission']"
+                                 class="border-bottom border-gray-200 pb-3"
                             >
-                              <div
-                                v-for="(comment,commentIndex) in discussionsByUserId.find(value => value.user_id === grading[currentStudentPage - 1].student.user_id).comments"
-                                :key="`comments-${commentIndex}`"
+                              <div v-if="grading[currentStudentPage - 1]['auto_graded_submission']
+                                && grading[currentStudentPage - 1]['auto_graded_submission']['submission']"
                               >
-                                <span v-show="discussItCompletionCriteria">
-                                    <span v-b-tooltip.hover="{ delay: { show: 500, hide: 0 } }"
-                                          :title="satisfiedRequirement(comment.discussion_comment_id)
-                                            ? 'This discussion comment satisfied the requirement.'
-                                            : 'This discussion comment did not satisfy the requirement.'"
+                                <span class="font-weight-bold">Student Submission: </span> <span
+                                v-html="grading[currentStudentPage - 1]['auto_graded_submission']['submission']"
+                              />
+                              </div>
+                            </div>
+                            <div v-if="grading[currentStudentPage - 1]['non_technology_iframe_src']">
+                              <iframe
+                                id="open_ended_question_text"
+                                :key="`non-technology-iframe-${grading[currentStudentPage - 1]['non_technology_iframe_src']}`"
+                                v-resize="{ log: false }"
+                                aria-label="open_ended_question_text"
+                                style="height: 30px"
+                                width="100%"
+                                scrolling="no"
+                                :src="grading[currentStudentPage - 1]['non_technology_iframe_src']"
+                                frameborder="0"
+                              />
+                            </div>
+                            <div v-if="isDiscussIt">
+                              <!-- shown while the student's requirements are being checked, instead of an empty card -->
+                              <div v-if="!showDiscussIt" class="text-center text-muted py-4">
+                                <b-spinner small type="grow" class="mr-1"/>
+                                Loading comments...
+                              </div>
+                              <div v-show="showDiscussIt">
+                                <ul v-show="discussItCompletionCriteria" style="list-style: none;">
+                                  <li>
+                                    <CompletedIcon
+                                      :completed="discussItRequirementsInfo.satisfied_min_number_of_initiated_discussion_threads_requirement"
+                                    />
+                                    <span
+                                      :class="discussItRequirementsInfo.satisfied_min_number_of_initiated_discussion_threads_requirement ? 'text-success' : 'text-danger'"
                                     >
-                                      <CompletedIcon
-                                        :completed="satisfiedRequirement(comment.discussion_comment_id)"
-                                      />
+                                        Initiated {{ discussItRequirementsInfo.number_of_initiated_discussion_threads }} discussion thread<span
+                                      v-if="+discussItRequirementsInfo.number_of_initiated_discussion_threads !== 1"
+                                    >s</span>,
+                                        with {{ discussItRequirementsInfo.min_number_of_initiated_discussion_threads }} required.
+                                      </span>
+                                  </li>
+                                  <li>
+                                    <CompletedIcon
+                                      :completed="discussItRequirementsInfo.satisfied_min_number_of_replies_requirement"
+                                    />
+                                    <span
+                                      :class="discussItRequirementsInfo.satisfied_min_number_of_replies_requirement ? 'text-success' : 'text-danger'"
+                                    >
+                                        Submitted {{
+                                        discussItRequirementsInfo.number_of_replies_that_satisfied_the_requirements
+                                      }}
+                                        {{
+                                        +discussItRequirementsInfo.number_of_replies_that_satisfied_the_requirements !== 1 ? 'replies' : 'reply'
+                                      }},
+                                        with {{ discussItRequirementsInfo.min_number_of_replies }} required.
+                                      </span>
+                                  </li>
+                                  <li v-show="discussItRequirementsInfo.min_number_of_initiate_or_reply_in_threads > 0">
+                                    <CompletedIcon
+                                      :completed="discussItRequirementsInfo.satisfied_min_number_of_initiate_or_reply_in_threads_requirement"
+                                    />
+                                    <span
+                                      :class="discussItRequirementsInfo.satisfied_min_number_of_initiate_or_reply_in_threads_requirement ? 'text-success' : 'text-danger'"
+                                    >
+                                        Initiated or replied to {{
+                                        discussItRequirementsInfo.number_of_initiate_or_reply_in_threads_that_satisfied_the_requirements
+                                      }} discussion thread<span
+                                      v-if="+discussItRequirementsInfo.number_of_initiate_or_reply_in_threads_that_satisfied_the_requirements !== 1"
+                                    >s</span>,
+                                        with {{ discussItRequirementsInfo.min_number_of_initiate_or_reply_in_threads }} required.
+                                      </span>
+                                  </li>
+                                  <li v-show="discussItRequirementsInfo.min_number_of_attached_files > 0">
+                                    <CompletedIcon
+                                      :completed="discussItRequirementsInfo.satisfied_min_number_of_attached_files_requirement"
+                                    />
+                                    <span
+                                      :class="discussItRequirementsInfo.satisfied_min_number_of_attached_files_requirement ? 'text-success' : 'text-danger'"
+                                    >
+                                      Attached {{ discussItRequirementsInfo.number_of_attached_files }}
+                                      file<span v-if="+discussItRequirementsInfo.number_of_attached_files !== 1">s</span>,
+                                      with {{ discussItRequirementsInfo.min_number_of_attached_files }} required.
                                     </span>
-                                  </span>
-                                <a href=""
-                                   @click.prevent="showDiscussion(comment.discussion_id, grading[currentStudentPage - 1].student.user_id)"
-                                >{{ comment.created_at }}:</a>
-                                <b-alert :show="comment.pasted_comment === 1">
-                                  This comment was pasted in by the student.
-                                  <QuestionCircleTooltip :id="`pasted-comment-${comment.id}`"/>
-                                  <b-tooltip :target="`pasted-comment-${comment.id}`"
-                                             delay="250"
-                                             width="600"
-                                             triggers="hover focus"
-                                             custom-class="custom-tooltip"
-                                  >
-                                    If a student pastes in a comment, they are informed that you will be notified.<br><br>Comments
-                                    that were
-                                    pasted in may have first been written by the student in an application such as
-                                    Microsoft Word or the
-                                    student may have used ChatGPT to generate the comment.
-                                  </b-tooltip>
-                                </b-alert>
-                                <div v-if="comment.timestamps && comment.timestamps.length" class="mt-1 mb-1">
-                                  <b-button v-for="timestamp in comment.timestamps"
-                                            :key="`timestamp-${timestamp.id}`"
-                                            size="sm"
-                                            variant="outline-secondary"
-                                            class="mr-1 py-0 font-weight-normal"
-                                            :aria-label="`Play ${timestamp.referenced_created_by_name}'s comment from ${formatSeconds(timestamp.seconds)}`"
-                                            @click="openTimestampedComment(timestamp)"
-                                  >
-                                    <b-icon icon="play-fill" aria-hidden="true"/>
-                                    {{ timestamp.referenced_created_by_name }} {{ formatSeconds(timestamp.seconds) }}
-                                  </b-button>
-                                </div>
-                                <div v-if="comment.text" v-html="comment.text"/>
+                                  </li>
 
-                                <b-tooltip :target="`view-in-new-tab-${comment.discussion_comment_id}`"
-                                           triggers="hover focus" delay="500"
+                                </ul>
+
+                                <div
+                                  v-if="discussionsByUserId.find(value => value.user_id === grading[currentStudentPage - 1].student.user_id).comments"
                                 >
-                                  View in New Tab
-                                </b-tooltip>
-                                <span
-                                  v-show="comment.file"
-                                  :id="`view-in-new-tab-${comment.discussion_comment_id}`"
-                                  class="float-right primary"
-                                  style="cursor: pointer"
-                                  @click="viewInNewTab(`/discussion-comments/media-player/discussion-comment-id/${comment.discussion_comment_id}/is-phone/0`)"
-                                >
-                                    <font-awesome-icon :icon="externalLink"/>
-                                  </span>
-                                <div v-if="comment.attachments && comment.attachments.length" class="mt-1 mb-2">
-                                  <div v-for="attachment in comment.attachments" :key="`attachment-${attachment.id}`" class="mb-1">
-                                    <img v-if="attachment.file_kind === 'image' && attachment.file_url"
-                                         :src="attachment.file_url"
-                                         :alt="`Image attached by the student: ${attachment.original_filename}`"
-                                         class="d-block mb-1"
-                                         style="max-width: 100%; max-height: 400px; border-radius: 4px; cursor: pointer"
-                                         @click="viewFileComment(attachment)"
+                                  <div
+                                    v-for="(comment,commentIndex) in discussionsByUserId.find(value => value.user_id === grading[currentStudentPage - 1].student.user_id).comments"
+                                    :key="`comments-${commentIndex}`"
+                                  >
+                                    <span v-show="discussItCompletionCriteria">
+                                        <span v-b-tooltip.hover="{ delay: { show: 500, hide: 0 } }"
+                                              :title="satisfiedRequirement(comment.discussion_comment_id)
+                                                ? 'This discussion comment satisfied the requirement.'
+                                                : 'This discussion comment did not satisfy the requirement.'"
+                                        >
+                                          <CompletedIcon
+                                            :completed="satisfiedRequirement(comment.discussion_comment_id)"
+                                          />
+                                        </span>
+                                      </span>
+                                    <a href=""
+                                       @click.prevent="showDiscussion(comment.discussion_id, grading[currentStudentPage - 1].student.user_id)"
+                                    >{{ comment.created_at }}:</a>
+                                    <b-alert :show="comment.pasted_comment === 1">
+                                      This comment was pasted in by the student.
+                                      <QuestionCircleTooltip :id="`pasted-comment-${comment.id}`"/>
+                                      <b-tooltip :target="`pasted-comment-${comment.id}`"
+                                                 delay="250"
+                                                 width="600"
+                                                 triggers="hover focus"
+                                                 custom-class="custom-tooltip"
+                                      >
+                                        If a student pastes in a comment, they are informed that you will be notified.<br><br>Comments
+                                        that were
+                                        pasted in may have first been written by the student in an application such as
+                                        Microsoft Word or the
+                                        student may have used ChatGPT to generate the comment.
+                                      </b-tooltip>
+                                    </b-alert>
+                                    <div v-if="comment.timestamps && comment.timestamps.length" class="mt-1 mb-1">
+                                      <b-button v-for="timestamp in comment.timestamps"
+                                                :key="`timestamp-${timestamp.id}`"
+                                                size="sm"
+                                                variant="outline-secondary"
+                                                class="mr-1 py-0 font-weight-normal"
+                                                :aria-label="`Play ${timestamp.referenced_created_by_name}'s comment from ${formatSeconds(timestamp.seconds)}`"
+                                                @click="openTimestampedComment(timestamp)"
+                                      >
+                                        <b-icon icon="play-fill" aria-hidden="true"/>
+                                        {{ timestamp.referenced_created_by_name }} {{ formatSeconds(timestamp.seconds) }}
+                                      </b-button>
+                                    </div>
+                                    <div v-if="comment.text" v-html="comment.text"/>
+
+                                    <b-tooltip :target="`view-in-new-tab-${comment.discussion_comment_id}`"
+                                               triggers="hover focus" delay="500"
                                     >
-                                    <b-icon icon="paperclip" aria-hidden="true"/>
-                                    <!-- PDFs and images open in a window with a Download button; Office files download -->
-                                    <a v-if="['pdf', 'image'].includes(attachment.file_kind)"
-                                       href=""
-                                       @click.prevent="viewFileComment(attachment)"
-                                    >{{ attachment.original_filename }}</a>
-                                    <a v-else :href="attachment.download_url">{{ attachment.original_filename }}</a>
+                                      View in New Tab
+                                    </b-tooltip>
+                                    <span
+                                      v-show="comment.file"
+                                      :id="`view-in-new-tab-${comment.discussion_comment_id}`"
+                                      class="float-right primary"
+                                      style="cursor: pointer"
+                                      @click="viewInNewTab(`/discussion-comments/media-player/discussion-comment-id/${comment.discussion_comment_id}/is-phone/0`)"
+                                    >
+                                        <font-awesome-icon :icon="externalLink"/>
+                                      </span>
+                                    <div v-if="comment.attachments && comment.attachments.length" class="mt-1 mb-2">
+                                      <div v-for="attachment in comment.attachments" :key="`attachment-${attachment.id}`" class="mb-1">
+                                        <img v-if="attachment.file_kind === 'image' && attachment.file_url"
+                                             :src="attachment.file_url"
+                                             :alt="`Image attached by the student: ${attachment.original_filename}`"
+                                             class="d-block mb-1"
+                                             style="max-width: 100%; max-height: 400px; border-radius: 4px; cursor: pointer"
+                                             @click="viewFileComment(attachment)"
+                                        >
+                                        <b-icon icon="paperclip" aria-hidden="true"/>
+                                        <!-- PDFs and images open in a window with a Download button; Office files download -->
+                                        <a v-if="['pdf', 'image'].includes(attachment.file_kind)"
+                                           href=""
+                                           @click.prevent="viewFileComment(attachment)"
+                                        >{{ attachment.original_filename }}</a>
+                                        <a v-else :href="attachment.download_url">{{ attachment.original_filename }}</a>
+                                      </div>
+                                    </div>
+                                    <iframe
+                                      v-if="comment.file"
+                                      :key="`discussion-comment-${discussionCommentCacheKey}`"
+                                      v-resize="{ log: false }"
+                                      :src="`/discussion-comments/media-player/discussion-comment-id/${comment.discussion_comment_id}/is-phone/0`"
+                                      width="100%"
+                                      frameborder="0"
+                                      allowfullscreen=""
+                                    />
+                                    <Transcript :key="`discussion-comment-id-${comment.id}`"
+                                                :active-transcript="comment.transcript"
+                                                :active-media="comment"
+                                                :model="'DiscussionComment'"
+                                                :in-modal="false"
+                                                @updateTranscriptInMedia="updateTranscriptInComment"
+                                                @setActiveMedia="setActiveComment"
+                                    />
                                   </div>
                                 </div>
-                                <iframe
-                                  v-if="comment.file"
-                                  :key="`discussion-comment-${discussionCommentCacheKey}`"
-                                  v-resize="{ log: false }"
-                                  :src="`/discussion-comments/media-player/discussion-comment-id/${comment.discussion_comment_id}/is-phone/0`"
-                                  width="100%"
-                                  frameborder="0"
-                                  allowfullscreen=""
-                                />
-                                <Transcript :key="`discussion-comment-id-${comment.id}`"
-                                            :active-transcript="comment.transcript"
-                                            :active-media="comment"
-                                            :model="'DiscussionComment'"
-                                            :in-modal="false"
-                                            @updateTranscriptInMedia="updateTranscriptInComment"
-                                            @setActiveMedia="setActiveComment"
-                                />
+                                <div v-else>
+                                  No comments have been submitted by this student.
+                                </div>
                               </div>
                             </div>
                             <div v-else>
-                              No comments have been submitted by this student.
+                              <b-button
+                                v-show="hasScannedImage(grading[currentStudentPage - 1])"
+                                variant="primary"
+                                size="sm"
+                                @click="viewStructureImage(grading[currentStudentPage - 1])"
+                              >
+                                View Scanned Image
+                              </b-button>
+                              <QtiJsonQuestionViewer :key="`qti-json-${currentStudentPage}`"
+                                                     :qti-json="grading[currentStudentPage - 1]['qti_json']"
+                                                     :show-qti-answer="true"
+                                                     :show-submit="false"
+                                                     :show-response-feedback="false"
+                                                     :student-response="getStudentResponse(grading[currentStudentPage - 1])"
+                              />
                             </div>
-                          </div>
-                        </div>
-                        <div v-else>
-                          <b-button
-                            v-show="hasScannedImage(grading[currentStudentPage - 1])"
-                            variant="primary"
-                            size="sm"
-                            @click="viewStructureImage(grading[currentStudentPage - 1])"
-                          >
-                            View Scanned Image
-                          </b-button>
-                          <QtiJsonQuestionViewer :key="`qti-json-${currentStudentPage}`"
-                                                 :qti-json="grading[currentStudentPage - 1]['qti_json']"
-                                                 :show-qti-answer="true"
-                                                 :show-submit="false"
-                                                 :show-response-feedback="false"
-                                                 :student-response="getStudentResponse(grading[currentStudentPage - 1])"
-                          />
-                        </div>
 
-                        <div v-if="grading[currentStudentPage - 1]['technology_iframe']">
-                          <iframe
-                            :key="`technology-iframe-${currentStudentPage}`"
-                            v-resize="{ log: false }"
-                            aria-label="auto_graded_submission_text"
-                            width="100%"
-                            allowtransparency="true"
-                            :src="grading[currentStudentPage - 1]['technology_iframe']"
-                            frameborder="0"
-                            @load="receiveMessage"
-                          />
-                        </div>
-                      </b-card-text>
+                            <div v-if="grading[currentStudentPage - 1]['technology_iframe']">
+                              <iframe
+                                :key="`technology-iframe-${currentStudentPage}`"
+                                v-resize="{ log: false }"
+                                aria-label="auto_graded_submission_text"
+                                width="100%"
+                                allowtransparency="true"
+                                :src="grading[currentStudentPage - 1]['technology_iframe']"
+                                frameborder="0"
+                                @load="receiveMessage"
+                              />
+                            </div>
+                          </b-card-text>
+                        </b-card-body>
+                      </b-collapse>
                     </b-card>
                     <GraderSolutionCard
                       v-if="solutions.length && solutions[0] && !isDiscussIt"
@@ -2117,7 +2136,8 @@ export default {
     discussions: [],
     discussionsByUserId: [],
     isDiscussIt: false,
-    questionHeader: '<h2 class="h7 mb-0">Question</span></h2>',
+    questionHeader: '<h2 class="h7 mb-0">Question</h2>',
+    questionCardShown: true,
     scoringType: '',
     submissionArray: [],
     isAlgorithmic: false,
@@ -2399,6 +2419,11 @@ export default {
     } catch (e) {
       // storage unavailable; use default fit
     }
+    try {
+      this.questionCardShown = localStorage.getItem('graderQuestionCardShown') !== '0'
+    } catch (e) {
+      this.questionCardShown = true
+    }
     window.addEventListener('message', this.receiveMessage)
     h5pResizer()
     this.assignmentId = this.$route.params.assignmentId
@@ -2407,6 +2432,32 @@ export default {
     this.$forceUpdate()
   },
   methods: {
+    toggleQuestionCard () {
+      this.questionCardShown = !this.questionCardShown
+      try {
+        localStorage.setItem('graderQuestionCardShown', this.questionCardShown ? '1' : '0')
+      } catch (e) {
+        // storage may be unavailable; the toggle still works for this page
+      }
+    },
+    // An iframe that loaded while the question was hidden had no height to measure, so ask the resizable ones to
+    // measure again now that they're visible.
+    onQuestionCardShown () {
+      const card = this.$refs.questionCard && this.$refs.questionCard.$el
+      if (!card) {
+        return
+      }
+      card.querySelectorAll('iframe').forEach(iframe => {
+        if (iframe.iFrameResizer && typeof iframe.iFrameResizer.resize === 'function') {
+          try {
+            iframe.iFrameResizer.resize()
+          } catch (e) {
+            // the iframe may not be ready yet; it resizes itself when it is
+          }
+        }
+      })
+      window.dispatchEvent(new Event('resize'))
+    },
     addGlow,
     downloadSubmissionFile,
     downloadSolutionFile,
@@ -4015,15 +4066,15 @@ export default {
       }
 
       this.questionHeader = this.isAlgorithmic
-        ? `<h2 class="h7 mb-0">Question (algorithmic)</span></h2>`
-        : '<h2 class="h7 mb-0">Question</span></h2>'
+        ? '<h2 class="h7 mb-0">Question (algorithmic)</h2>'
+        : '<h2 class="h7 mb-0">Question</h2>'
       this.gradeViews = [
         { text: 'All Students', value: 'allStudents' },
         { text: 'Ungraded Open-Ended Submissions', value: 'ungradedOpenEndedSubmissions' },
         { text: 'Graded Open-Ended Submissions', value: 'gradedOpenEndedSubmissions' }
       ]
       if (this.isDiscussIt) {
-        this.questionHeader = `<h2 class="h7 mb-0">Discussion Comments</span></h2>`
+        this.questionHeader = '<h2 class="h7 mb-0">Discussion Comments</h2>'
         this.gradeViews = [
           { text: 'All Students', value: 'allStudents' },
           { text: 'Ungraded Discussions', value: 'ungradedDiscussions' },

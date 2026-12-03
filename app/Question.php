@@ -262,7 +262,10 @@ class Question extends Model
             }, $contents);
         }
 
-        $htmlDom->loadHTML(mb_convert_encoding($contents, 'HTML-ENTITIES', 'UTF-8'), LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
+        // With LIBXML_HTML_NOIMPLIED, HTML that has no single outer element gets everything after its first element
+        // nested inside that element (<h2>Solution</h2><p>...</p> comes back as <h2>Solution<p>...</p></h2>), so
+        // parse it inside one wrapper and return only what's in the wrapper.
+        $htmlDom->loadHTML(mb_convert_encoding("<div>$contents</div>", 'HTML-ENTITIES', 'UTF-8'), LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
         libxml_use_internal_errors(false);
         $imageTags = $htmlDom->getElementsByTagName('img');
         foreach ($imageTags as $imageTag) {
@@ -288,7 +291,12 @@ class Question extends Model
                 }
             }
         }
-        $contents = $htmlDom->saveHTML();
+        $contents = '';
+        if ($htmlDom->documentElement) {
+            foreach ($htmlDom->documentElement->childNodes as $child_node) {
+                $contents .= $htmlDom->saveHTML($child_node);
+            }
+        }
 
         foreach ($header_tags as $header_tag) {
             $pattern = "/ADAPT-$header_tag-start$header_tag(.*?)ADAPT-$header_tag-end/i";
