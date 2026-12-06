@@ -30,7 +30,7 @@
     "ckeditor4-vue": "^1.2.0",
     "codemirror": "^5.65.21",
     "copy-image-clipboard": "^2.1.2",
-    "handsontable": "^15.3.0",
+    "handsontable": "^19.0.0",
     "hyperformula": "^3.0.0",
     "iframe-resizer": "^4.2.11",
     "jquery": "^3.5.1",
