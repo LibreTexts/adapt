@@ -457,6 +457,56 @@ class QuestionsViewTest extends TestCase
 
     #[\PHPUnit\Framework\Attributes\Test]
     public
+    function matching_answer_still_renders_when_question_was_edited_after_the_seed_was_saved()
+    {
+        $qti_json = '{"questionType":"matching","prompt":"some prompt","termsToMatch":[{"identifier":"1654952557281","termToMatch":"<p>1</p>\n","matchingTermIdentifier":"1654952557281-1","feedback":""},{"identifier":"666","termToMatch":"<p>2</p>\n","matchingTermIdentifier":"666-1","feedback":""}],"possibleMatches":[{"identifier":"1654952557281-1","matchingTerm":"<p>1</p>\n"},{"identifier":"666-1","matchingTerm":"<p>4</p>\n"},{"identifier":"1654952563168","matchingTerm":"<p>2</p>\n"}]}';
+        $this->actingAs($this->user);
+
+        // "666-1" was added to the question after the seed was saved; "deleted-match" was removed.
+        $stale_seed = json_encode(['1654952563168', 'deleted-match', '1654952557281-1']);
+        $answer = json_decode((new Question())->formatQtiJson('answer_json', $qti_json, $stale_seed, true), true);
+
+        $this->assertEquals(['1654952563168', '1654952557281-1', '666-1'],
+            array_column($answer['possibleMatches'], 'identifier'));
+        $this->assertEquals(['1654952557281-1', '666-1'],
+            array_column($answer['studentResponse'], 'chosenMatchIdentifier'));
+
+        // An up-to-date seed keeps its order exactly.
+        $seed = json_encode(['666-1', '1654952563168', '1654952557281-1']);
+        $answer = json_decode((new Question())->formatQtiJson('answer_json', $qti_json, $seed, true), true);
+        $this->assertEquals(['666-1', '1654952563168', '1654952557281-1'],
+            array_column($answer['possibleMatches'], 'identifier'));
+    }
+
+    #[\PHPUnit\Framework\Attributes\Test]
+    public
+    function removing_student_submissions_for_a_question_also_removes_its_seeds()
+    {
+        foreach ([$this->question->id, $this->question_2->id] as $question_id) {
+            DB::table('seeds')->insert([
+                'assignment_id' => $this->assignment->id,
+                'question_id' => $question_id,
+                'user_id' => $this->student_user->id,
+                'seed' => '["a","b","c"]',
+                'created_at' => now(),
+                'updated_at' => now()
+            ]);
+        }
+
+        \App\Helpers\Helper::removeAllStudentSubmissionTypesByAssignmentAndQuestion($this->assignment->id, $this->question->id);
+
+        $this->assertFalse(DB::table('seeds')
+            ->where('assignment_id', $this->assignment->id)
+            ->where('question_id', $this->question->id)
+            ->exists());
+        $this->assertTrue(DB::table('seeds')
+            ->where('assignment_id', $this->assignment->id)
+            ->where('question_id', $this->question_2->id)
+            ->exists());
+    }
+
+    #[\PHPUnit\Framework\Attributes\Test]
+    public
     function matching_is_scored_correctly()
     {
         $points = 10;

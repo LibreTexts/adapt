@@ -298,6 +298,12 @@ class Helper
         DB::table('submission_files')->where('assignment_id', $assignment_id)
             ->where('question_id', $question_id)
             ->delete();
+        //seeds hold each student's randomization (shuffled matching/choice order, WeBWorK/IMathAS seed) for the
+        //version of the question they first saw; with the submissions gone they start over, so they get a seed
+        //built from the current version instead of one that may no longer fit it
+        DB::table('seeds')->where('assignment_id', $assignment_id)
+            ->where('question_id', $question_id)
+            ->delete();
         $questionMediaUpload = new QuestionMediaUpload();
         //with linked (daisy-chained) questions, comments may have been made in this assignment on threads started elsewhere
         $other_discussion_ids = DiscussionComment::join('discussions', 'discussion_comments.discussion_id', '=', 'discussions.id')

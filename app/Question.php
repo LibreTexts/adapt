@@ -1631,14 +1631,25 @@ class Question extends Model
                 }
 
                 if ($seed) {
-                    $seeds = json_decode($seed, true);
+                    $seeds = json_decode($seed, true) ?: [];
                     $possible_matches_by_identifier = [];
                     $possible_matches = [];
                     foreach ($qti_array['possibleMatches'] as $possible_match) {
-                        $possible_matches_by_identifier[$possible_match['identifier']] = $possible_match;
+                        $possible_matches_by_identifier[(string)$possible_match['identifier']] = $possible_match;
                     }
+                    // The seed is the shuffled order saved the first time this user saw the question.
+                    // If the question was edited after that, the seed can be out of date: skip matches
+                    // that no longer exist and put matches added since then at the end, so every
+                    // current match is still shown.
                     foreach ($seeds as $identifier) {
-                        $possible_matches[] = $possible_matches_by_identifier[$identifier];
+                        $identifier = (string)$identifier;
+                        if (isset($possible_matches_by_identifier[$identifier])) {
+                            $possible_matches[] = $possible_matches_by_identifier[$identifier];
+                            unset($possible_matches_by_identifier[$identifier]);
+                        }
+                    }
+                    foreach ($possible_matches_by_identifier as $possible_match) {
+                        $possible_matches[] = $possible_match;
                     }
 
                     $qti_array['possibleMatches'] = $possible_matches;
