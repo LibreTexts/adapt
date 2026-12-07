@@ -4180,6 +4180,17 @@ class AssignmentSyncQuestionController extends Controller
             if ($assignment->number_of_randomized_assessments && $request->user()->role == 3) {
                 $randomly_chosen_questions = $this->getRandomlyChosenQuestions($assignment, $request->user());
             }
+            //In Student View (the course's fake student), the instructor sees the random questions a student would get,
+            //so the page shows the same count a student sees. They can ask for all of them to try every question.
+            $show_all_randomized_questions = $assignment->number_of_randomized_assessments
+                && $request->user()->fake_student
+                && $request->boolean('show_all_randomized_questions');
+            $response['randomized_questions'] = $assignment->number_of_randomized_assessments
+            && $request->user()->role == 3
+                ? ['number_chosen' => (int)$assignment->number_of_randomized_assessments,
+                    'number_in_assignment' => count($assignment->questions),
+                    'showing_all' => (bool)$show_all_randomized_questions]
+                : null;
 
             $shown_hints = DB::table('shown_hints')
                 ->where('assignment_id', $assignment->id)
@@ -4281,7 +4292,7 @@ class AssignmentSyncQuestionController extends Controller
             foreach ($assignment->questions as $key => $question) {
                 if ($assignment->number_of_randomized_assessments
                     && $request->user()->role == 3
-                    && !$request->user()->fake_student
+                    && !$show_all_randomized_questions
                     && !in_array($question->id, $randomly_chosen_questions)) {
                     $assignment->questions->forget($key);
                     continue;

@@ -76,6 +76,10 @@
           <div v-show="isInstructorLoggedInAsStudent" class="mb-2">
             <LoggedInAsStudent :student-name="user.first_name + ' ' + user.last_name"/>
           </div>
+          <RandomizedStudentViewNotice :assignment-id="assignmentId"
+                                       :randomized-questions="randomizedQuestions"
+                                       :reload-url="`/students/assignments/${assignmentId}/summary`"
+          />
           <div v-if="assessmentType === 'clicker' && !solutionsReleased">
             Please wait for your instructor to open up this assignment.
           </div>
@@ -299,9 +303,12 @@ import {
 } from '../../helpers/clicker'
 import ForgeViewer from '~/components/viewers/ForgeViewer.vue'
 import ForgeDueDates from '../../components/ForgeDueDates.vue'
+import { randomizedQuestionsParams } from '~/helpers/RandomizedStudentView'
+import RandomizedStudentViewNotice from '~/components/RandomizedStudentViewNotice.vue'
 
 export default {
   components: {
+    RandomizedStudentViewNotice,
     ForgeDueDates,
     ForgeViewer,
     RedirectToClickerModal,
@@ -336,6 +343,7 @@ export default {
     timeLimitStatus: {},
     public_description: null,
     isInstructorLoggedInAsStudent: false,
+    randomizedQuestions: null,
     totalPoints: '',
     completedAllAssignmentQuestions: false,
     openEndedSubmissionQuestionOptions: [],
@@ -569,12 +577,14 @@ export default {
       const discussItQuestions = await this.getDiscussItQuestions(this.assignmentId)
 
       try {
-        const { data } = await axios.get(`/api/assignments/${assignmentId}/questions/view`)
+        const { data } = await axios.get(`/api/assignments/${assignmentId}/questions/view`,
+          { params: randomizedQuestionsParams(assignmentId) })
         console.log(data)
         if (data.type === 'error') {
           this.$noty.error(data.message)
           return false
         }
+        this.randomizedQuestions = data.randomized_questions || null
         this.numberOfFileUploadQuestions = 0
         for (let i = 0; i < data.questions.length; i++) {
           let question = data.questions[i]

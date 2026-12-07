@@ -1995,6 +1995,11 @@
       <div v-show="isInstructorLoggedInAsStudent">
         <LoggedInAsStudent :student-name="user.first_name + ' ' + user.last_name"/>
       </div>
+      <RandomizedStudentViewNotice v-if="!inIFrame && !presentationMode && !clickerApp"
+                                   :assignment-id="assignmentId"
+                                   :randomized-questions="randomizedQuestions"
+                                   :reload-url="`/assignments/${assignmentId}/questions/view`"
+      />
       <div
         v-if="questions !==['init'] && !inIFrame && !cannotViewAssessmentMessage && !presentationMode && !clickerApp"
       >
@@ -4022,6 +4027,8 @@ import { mapGetters } from 'vuex'
 import { ToggleButton } from 'vue-js-toggle-button'
 import { getAcceptedFileTypes, submitUploadFile } from '~/helpers/UploadFiles'
 import { h5pResizer } from '~/helpers/H5PResizer'
+import { randomizedQuestionsParams } from '~/helpers/RandomizedStudentView'
+import RandomizedStudentViewNotice from '~/components/RandomizedStudentViewNotice.vue'
 
 import Loading from 'vue-loading-overlay'
 import 'vue-loading-overlay/dist/vue-loading.css'
@@ -4140,6 +4147,7 @@ export default {
   layout: window.config.clickerApp ? 'blank' : 'default',
   components: {
     RegradeConversation,
+    RandomizedStudentViewNotice,
     HintModal,
     ForgeDueDates,
     ForgeSettings,
@@ -4355,6 +4363,7 @@ export default {
     autoAttributionHTML: '',
     autoAttribution: true,
     isInstructorLoggedInAsStudent: false,
+    randomizedQuestions: null,
     checkIcon: faCheck,
     fullPdfUrl: '',
     pdfUploadDestination: null,
@@ -8184,13 +8193,15 @@ export default {
     },
     async getSelectedQuestions (assignmentId, questionId) {
       try {
-        const { data } = await axios.get(`/api/assignments/${assignmentId}/questions/view`)
+        const { data } = await axios.get(`/api/assignments/${assignmentId}/questions/view`,
+          { params: randomizedQuestionsParams(assignmentId) })
         if (data.type === 'error') {
           this.$noty.error(data.message)
           return false
         }
 
         this.questions = data.questions
+        this.randomizedQuestions = data.randomized_questions || null
         this.isInstructorLoggedInAsStudent = data.is_instructor_logged_in_as_student
         this.isInstructorWithAnonymousView = data.is_instructor_with_anonymous_view
         if (this.isInstructor()) {
