@@ -623,6 +623,7 @@
           <QtiJsonQuestionViewer
             :key="`qti-json-${currentPage}-${cacheIndex}-${questions[currentPage - 1].student_response}`"
             :qti-json="getQtiJson()['qtiJson']"
+            :scribble-question-id="+questions[currentPage - 1].id"
             :media-uploads="questions[currentPage - 1].media_uploads"
             :student-response="questions[currentPage - 1].student_response"
             :show-submit="false"
@@ -1375,6 +1376,7 @@
         />
         <div v-if="questions[currentPage - 1].qti_answer_json">
           <QtiJsonQuestionViewer :qti-json="questions[currentPage - 1].qti_answer_json"
+                                 :scribble-question-id="+questions[currentPage - 1].id"
                                  :media-uploads="questions[currentPage - 1].media_uploads"
                                  :show-qti-answer="true"
                                  :show-submit="false"
@@ -2740,7 +2742,7 @@
                               :use-view-solution-as-text="true"
             />
             <span
-              v-if="questions[currentPage-1].qti_answer_json && !isDiscussIt() && !isFlashcard() && isQtiOrForgeWithQtiAnswerSolution(questions[currentPage-1])"
+              v-if="questions[currentPage-1].qti_answer_json && !isDiscussIt() && !isFlashcard() && !isScribbleQuestion() && isQtiOrForgeWithQtiAnswerSolution(questions[currentPage-1])"
             >
               <QtiJsonAnswerViewer
                 :modal-id="questions[currentPage-1].id"
@@ -2980,7 +2982,7 @@
                             :use-view-solution-as-text="true"
           />
           <span
-            v-if="questions[currentPage-1].qti_answer_json && !isDiscussIt() && !isFlashcard() && !isQtiOrForgeWithQtiAnswerSolution(questions[currentPage-1])"
+            v-if="questions[currentPage-1].qti_answer_json && !isDiscussIt() && !isFlashcard() && !isScribbleQuestion() && !isQtiOrForgeWithQtiAnswerSolution(questions[currentPage-1])"
           >
             <QtiJsonAnswerViewer v-if="questions[currentPage-1].qti_answer_json"
                                  :key="`modal-answer-${questions[currentPage-1].id}`"
@@ -3317,7 +3319,7 @@
                                         :show-button="assessmentType !== 'clicker'"
                       />
                       <span
-                        v-if="questions[currentPage-1].qti_answer_json && !isDiscussIt() && !isFlashcard() && isQtiOrForgeWithQtiAnswerSolution(questions[currentPage-1])"
+                        v-if="questions[currentPage-1].qti_answer_json && !isDiscussIt() && !isFlashcard() && !isScribbleQuestion() && isQtiOrForgeWithQtiAnswerSolution(questions[currentPage-1])"
                       >
                         <QtiJsonAnswerViewer v-if="questions[currentPage-1].qti_answer_json"
                                              :key="`modal-answer-${questions[currentPage-1].id}`"
@@ -3504,7 +3506,43 @@
                         </div>
                       </div>
                     </div>
-                    <div v-if="!isForge() && isOpenEndedFileSubmission && user.role === 3">
+                    <div v-if="isOpenEndedScribbleSubmission && user.role === 3 && !isAnonymousUser">
+                      <!-- a Scribbling question: the drawing area is right here, under the prompt -->
+                      <ScribbleModal v-if="isScribbleQuestion()"
+                                     :key="`scribble-inline-${questions[currentPage-1].id}`"
+                                     inline
+                                     class="mt-2"
+                                     :assignment-id="+assignmentId"
+                                     :question-id="+questions[currentPage-1].id"
+                                     :user-id="+user.id"
+                                     is-scribble-question
+                                     :submit-button-active="Boolean(submitButtonActive)"
+                                     @uploaded="scribbleUploaded"
+                      />
+                      <div v-else class="mt-2 ml-1">
+                        <b-button variant="primary"
+                                  size="sm"
+                                  :disabled="!submitButtonActive"
+                                  @click="openScribbleModal"
+                        >
+                          <b-icon icon="pencil" aria-hidden="true" />
+                          {{ questions[currentPage-1].submission_file_exists ? 'Edit My Drawing' : 'Draw My Answer' }}
+                        </b-button>
+                      </div>
+                      <b-alert :show="!submitButtonActive" variant="info" class="mt-3">
+                        {{ submitBlockedReason || 'No additional submissions will be accepted.' }}
+                      </b-alert>
+                      <ScribbleModal v-if="!isScribbleQuestion()"
+                                     :key="`scribble-${questions[currentPage-1].id}`"
+                                     :assignment-id="+assignmentId"
+                                     :question-id="+questions[currentPage-1].id"
+                                     :user-id="+user.id"
+                                     :is-scribble-question="isScribbleQuestion()"
+                                     :submit-button-active="Boolean(submitButtonActive)"
+                                     @uploaded="scribbleUploaded"
+                      />
+                    </div>
+                    <div v-if="!isForge() && isOpenEndedFileSubmission && !isOpenEndedScribbleSubmission && user.role === 3">
                       <div class="mt-2 ml-1">
                         <b-button variant="primary"
                                   size="sm"
@@ -3893,7 +3931,7 @@
                 && (user.role === 3)
                 && (assessmentType !== 'clicker')
                 && assessmentType !== 'flashcard'
-                && (showSubmissionInformation || openEndedSubmissionType === 'file')"
+                && (showSubmissionInformation || ['file', 'scribble'].includes(openEndedSubmissionType))"
               :class="isPhone() ? 'mx-auto p-4' : ''"
             >
               <div v-show="showScores && questions[currentPage-1].submission_score_override">
@@ -4029,6 +4067,7 @@ import { getAcceptedFileTypes, submitUploadFile } from '~/helpers/UploadFiles'
 import { h5pResizer } from '~/helpers/H5PResizer'
 import { randomizedQuestionsParams } from '~/helpers/RandomizedStudentView'
 import RandomizedStudentViewNotice from '~/components/RandomizedStudentViewNotice.vue'
+import ScribbleModal from '~/components/ScribbleModal.vue'
 
 import Loading from 'vue-loading-overlay'
 import 'vue-loading-overlay/dist/vue-loading.css'
@@ -4148,6 +4187,7 @@ export default {
   components: {
     RegradeConversation,
     RandomizedStudentViewNotice,
+    ScribbleModal,
     HintModal,
     ForgeDueDates,
     ForgeSettings,
@@ -4475,6 +4515,7 @@ export default {
     },
     isOpenEnded: false,
     isOpenEndedFileSubmission: false,
+    isOpenEndedScribbleSubmission: false,
     isOpenEndedTextSubmission: false,
     isOpenEndedAudioSubmission: false,
 
@@ -4616,6 +4657,7 @@ export default {
       return this.user.role === 3 &&
         this.uploadFileType === 'submission' &&
         this.isOpenEndedFileSubmission &&
+        !this.isOpenEndedScribbleSubmission &&
         this.eligiblePdfQuestions.length > 1
     },
     // Only ask "this question or multiple questions?" for PDFs; images etc. always go to the current question.
@@ -4692,14 +4734,16 @@ export default {
     isAdmin: () => window.config.isAdmin,
     isLocalMe: () => window.config.isAdmin && window.location.hostname === 'local.adapt',
     showAutoGradedSubmissionInformation () {
+      // a Scribbling question has no auto-graded part: it's answered only by the drawing
       return (this.questions[this.currentPage - 1].technology === 'qti' || this.questions[this.currentPage - 1].technology_iframe) && !this.isDiscussIt() &&
+        !this.isScribbleQuestion() &&
         this.showSubmissionInformation &&
         this.showQuestion && this.assessmentType !== 'learning tree' && !this.isFormative
     },
     showOpenEndedSubmissionInformation () {
       return (this.isOpenEnded || this.questions[this.currentPage - 1].rubric) &&
         (this.user.role === 3) &&
-        (this.showSubmissionInformation || this.openEndedSubmissionType === 'file' || this.questions[this.currentPage - 1].rubric) &&
+        (this.showSubmissionInformation || ['file', 'scribble'].includes(this.openEndedSubmissionType) || this.questions[this.currentPage - 1].rubric) &&
         !this.isAnonymousUser
     },
     modalSubmissionInformationTitle () {
@@ -7516,6 +7560,43 @@ export default {
           : this.$noty.error(error.message)
       }
     },
+    isScribbleQuestion () {
+      const question = this.questions[this.currentPage - 1]
+      try {
+        return question.technology === 'qti' && JSON.parse(question.qti_json).questionType === 'scribble'
+      } catch (error) {
+        return false
+      }
+    },
+    async openScribbleModal () {
+      try {
+        const { data } = await axios.post('/api/submission-files/can-submit-file-submission', {
+          assignmentId: this.assignmentId,
+          questionId: this.questions[this.currentPage - 1].id
+        })
+        if (data.type === 'error') {
+          this.$noty.error(data.message)
+          return false
+        }
+      } catch (error) {
+        this.$noty.error(error.message)
+        return false
+      }
+      this.$bvModal.show('modal-scribble')
+    },
+    // the drawing is on S3 as a PNG: submit it like an uploaded file for this question
+    async scribbleUploaded ({ s3Key, originalFilename }) {
+      this.uploadLevel = 'question'
+      this.pdfUploadDestination = null
+      this.uploadFileForm.questionId = this.questions[this.currentPage - 1].id
+      this.uploadFileForm.assignmentId = this.assignmentId
+      this.s3Key = s3Key
+      this.originalFilename = originalFilename
+      await this.handleOK()
+      if (this.uploadFileForm.errors.has(this.uploadFileType)) {
+        this.$noty.error(this.uploadFileForm.errors.get(this.uploadFileType))
+      }
+    },
     async openUploadFileModal (questionId) {
       if (this.uploadFileType === 'submission') {
         this.uploadLevel = 'question'
@@ -7937,7 +8018,8 @@ export default {
       this.ish5pActivitySet = ['Interactive Video', 'Question Set'].includes(this.questions[currentPage - 1].h5p_type)
       this.isOpenEndedAudioSubmission = (this.openEndedSubmissionType === 'audio')
       this.showAudioUploadComponent = this.isOpenEndedAudioSubmission
-      this.isOpenEndedFileSubmission = (this.openEndedSubmissionType === 'file')
+      this.isOpenEndedScribbleSubmission = (this.openEndedSubmissionType === 'scribble')
+      this.isOpenEndedFileSubmission = ['file', 'scribble'].includes(this.openEndedSubmissionType)
       if (this.ish5pActivitySet) {
         await this.getH5pVideoInteractionSubmissions()
       }

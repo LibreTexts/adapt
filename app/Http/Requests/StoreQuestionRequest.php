@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Helpers\Helper;
 use App\Question;
+use App\Rules\IsValidScribbleSettings;
 use App\Rules\atLeastOneFillInTheBlank;
 use App\Rules\atLeastOneSelectChoice;
 use App\Rules\atLeastTwoMatches;
@@ -90,7 +91,7 @@ class StoreQuestionRequest extends FormRequest
             'question_section_id' => new IsValidQuestionSectionId($this->question_chapter_id),
             'author' => 'required',
             'tags' => 'nullable',
-            'open_ended_submission_type' => ['required', Rule::in('rich text', 'file', 'audio', '0', 'no submission, manual grading',)],
+            'open_ended_submission_type' => ['required', Rule::in('rich text', 'file', 'scribble', 'audio', '0', 'no submission, manual grading',)],
             'framework_item_sync_question' => new IsValidFrameworkItemSyncQuestion(),
             'text_question' => 'nullable',
             'a11y_auto_graded_question_id' => new isValidA11yAutoGradedQuestionId(),
@@ -344,6 +345,10 @@ class StoreQuestionRequest extends FormRequest
                                     break;
                                 case('fill_in_the_blank'):
                                     $rules['qti_item_body'] = ['required', new atLeastOneFillInTheBlank($qti_array)];
+                                    break;
+                                case('scribble'):
+                                    $rules['qti_prompt'] = ['required'];
+                                    $rules['qti_json'] = [new IsValidScribbleSettings()];
                                     break;
                                 default:
                                     throw new Exception ("{$qti_array['questionType']} does not yet have validation.");

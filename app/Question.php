@@ -585,6 +585,8 @@ class Question extends Model
                 break;
             case('forge'):
             case('forge_iteration'):
+            case('scribble'):
+                //a scribble's background image is sent separately (ScribbleController), already inside the page's origin
                 break;
             case('discuss_it'):
                 /**  $qti_array['media_uploads'] = QuestionMediaUpload::where('question_id', $this->id)->get();
@@ -3917,6 +3919,9 @@ class Question extends Model
             case('matching_question'):
                 $formatted_question_type = 'Matching';
                 break;
+            case('scribble'):
+                $formatted_question_type = 'Scribbling';
+                break;
             default:
                 $formatted_question_type = str_replace('_', ' ', $this->qti_json_type);
                 $formatted_question_type = ucwords($formatted_question_type);
@@ -4078,6 +4083,30 @@ class Question extends Model
     /**
      * @return bool
      */
+    public
+    function isScribble(): bool
+    {
+        if (!$this->qti_json) {
+            return false;
+        }
+        $qti_json = json_decode($this->qti_json);
+        return is_object($qti_json) && ($qti_json->questionType ?? null) === 'scribble';
+    }
+
+    /**
+     * Scribbling questions are answered only by drawing, so in an assignment their open-ended type is always scribble
+     *
+     * @param $open_ended_submission_type
+     * @return mixed
+     */
+    function openEndedSubmissionTypeInAssignment($open_ended_submission_type)
+    {
+        if ($this->isDiscussIt()) {
+            return 0;
+        }
+        return $this->isScribble() ? 'scribble' : $open_ended_submission_type;
+    }
+
     public
     function isDiscussIt(): bool
     {

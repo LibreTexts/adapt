@@ -106,6 +106,7 @@
                'multiple_response_grouping',
                'drop_down_table',
                'highlight_table',
+               'scribble',
                'bow_tie'].includes(questionType)"
       >
         <div style="font-family: Sans-Serif,serif;" :style="presentationMode ? 'font-size:20px' : 'font-size:16px'">
@@ -288,7 +289,13 @@
         :qti-json="JSON.parse(qtiJson)"
         :show-response-feedback="showResponseFeedback"
       />
-      <b-button v-show="showSubmit"
+      <!-- not where an answer or solution is shown: a Scribbling question has no correct answer to draw -->
+      <ScribbleQuestionViewer v-if="questionType === 'scribble' && !previewOrSolution"
+                              :qti-json="JSON.parse(qtiJson)"
+                              :question-id="questionId || scribbleQuestionId"
+                              :background-preview-url="scribbleBackgroundPreviewUrl"
+      />
+      <b-button v-show="showSubmit && questionType !== 'scribble'"
                 variant="primary"
                 :disabled="!submitButtonActive"
                 size="sm"
@@ -334,6 +341,7 @@ import $ from 'jquery'
 import { mapGetters } from 'vuex'
 import ForgeViewer from './viewers/ForgeViewer.vue'
 import SketcherViewer from './viewers/SketcherViewer.vue'
+import ScribbleQuestionViewer from './viewers/ScribbleQuestionViewer.vue'
 import SingleNumericalViewer from './viewers/SingleNumericalViewer'
 import MultiNumericalViewer from './viewers/MultiNumericalViewer'
 import BowTieViewer from './viewers/BowTieViewer'
@@ -365,6 +373,7 @@ import GeneralFeedback from './feedback/GeneralFeedback'
 export default {
   name: 'QtiJsonQuestionViewer',
   components: {
+    ScribbleQuestionViewer,
     AccountingMultiPartComputationViewer,
     FlashcardViewer,
     AccountingReportViewer,
@@ -394,6 +403,8 @@ export default {
   },
   props: {
     assessmentType: { type: String, default: '' },
+    // Scribbling: the image the editor just uploaded, shown before the question is saved
+    scribbleBackgroundPreviewUrl: { type: String, default: '' },
     initialQuestionId: { type: Number, default: 0 },
     allFlashcards: {
       type: Array,
@@ -462,6 +473,11 @@ export default {
       default: 0
     },
     questionId: {
+      type: Number,
+      default: 0
+    },
+    // previews with no assignment: lets a scribble question load its image without changing other question types
+    scribbleQuestionId: {
       type: Number,
       default: 0
     }
@@ -584,6 +600,7 @@ export default {
       case ('true_false'):
       case ('bow_tie'):
       case ('highlight_table'):
+      case ('scribble'):
         this.prompt = this.question['prompt']
         this.$nextTick(() => {
           $('#question').find('h2').css({

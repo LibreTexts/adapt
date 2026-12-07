@@ -1263,6 +1263,9 @@
                 <b-form-radio name="default_open_ended_submission_type" value="file">
                   File
                 </b-form-radio>
+                <b-form-radio name="default_open_ended_submission_type" value="scribble">
+                  Scribble
+                </b-form-radio>
                 <b-form-radio name="default_open_ended_submission_type" value="rich text">
                   Rich Text
                 </b-form-radio>

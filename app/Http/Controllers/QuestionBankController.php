@@ -371,8 +371,8 @@ class QuestionBankController extends Controller
                     );
                     if (isset($nursing_formatted_question_types_with_values[$request->question_type])) {
                         $question_ids = $question_ids->where('qti_json_type', $nursing_formatted_question_types_with_values[$request->question_type]);
-                    } else if ($request->question_type === 'discuss_it') {
-                        $question_ids = $question_ids->where('qti_json_type', 'discuss_it');
+                    } else if (in_array($request->question_type, ['discuss_it', 'scribble'])) {
+                        $question_ids = $question_ids->where('qti_json_type', $request->question_type);
                     } else if (in_array($request->question_type, ['Marker', 'Submit Molecule', 'Pushing Arrows', 'Flashcard', 'Accounting Journal Entry', 'Accounting Report', 'Accounting Multi Part Computation'])) {
                         $question_ids = $question_ids->where('qti_json_type', strtolower(str_replace(' ', '_', $request->question_type)));
                     } else if ($request->qti_content_type === 'sketcher') {
@@ -383,7 +383,7 @@ class QuestionBankController extends Controller
                         // Only "Multiple Choice" is implemented for 3D Model questions so far.
                         $question_ids = $question_ids->where('qti_json_type', 'three_d_model_multiple_choice');
                     } else {
-                        $basic_types = ['multiple_choice', 'true_false', 'numerical', 'multi_numerical','multiple_answers', 'fill_in_the_blank', 'select_choice', 'matching', 'flashcard'];
+                        $basic_types = ['multiple_choice', 'true_false', 'numerical', 'multi_numerical','multiple_answers', 'fill_in_the_blank', 'select_choice', 'matching', 'flashcard', 'scribble'];
                         switch ($qti_question_type) {
                             case('basic'):
                                 $question_ids = $question_ids->whereIn('qti_json_type', $basic_types);
@@ -429,11 +429,18 @@ class QuestionBankController extends Controller
                 //a little confusing but it would be much more work and not a good idea to change question_type all over the place
                 $question_ids = $question_ids->where('question_type', $question_class);
             }
+            //Scribbling questions are native questions with no auto-graded part: students only draw an answer
             if ($question_content === 'auto_graded_only') {
-                $question_ids = $question_ids->where('technology', '<>', 'text');
+                $question_ids = $question_ids->where('technology', '<>', 'text')
+                    ->where(function ($query) {
+                        $query->whereNull('qti_json_type')->orWhere('qti_json_type', '<>', 'scribble');
+                    });
             }
             if ($question_content === 'open_ended_only') {
-                $question_ids = $question_ids->where('technology', '=', 'text');
+                $question_ids = $question_ids->where(function ($query) {
+                    $query->where('technology', '=', 'text')
+                        ->orWhere('qti_json_type', 'scribble');
+                });
             }
 
             if ($question_id) {
@@ -499,6 +506,9 @@ class QuestionBankController extends Controller
                 }
                 if ($questions[$key]->qti_json_type === 'discuss_it') {
                     $questions[$key]->question_type = 'Discuss-it';
+                }
+                if ($questions[$key]->qti_json_type === 'scribble') {
+                    $questions[$key]->question_type = 'Scribbling';
                 }
                 if ($questions[$key]->qti_json_type === 'flashcard') {
                     $questions[$key]->question_type = 'Flashcard';

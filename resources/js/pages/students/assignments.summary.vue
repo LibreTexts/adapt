@@ -606,7 +606,8 @@ export default {
           if (question.open_ended_submission_type === 'file') {
             this.numberOfFileUploadQuestions++
           }
-          if (question.technology_iframe || (question.qti_json && !['forge', 'forge_iteration'].includes(question.qti_json_type))) {
+          // a Scribbling question is answered only by its drawing (the open-ended submission)
+          if (question.technology_iframe || (question.qti_json && !['forge', 'forge_iteration', 'scribble'].includes(question.qti_json_type))) {
             questionSubmissionRequired = true
             lastSubmitted = question.last_submitted === 'N/A' && typeof question.last_submitted !== 'undefined'
               ? 'Nothing submitted yet.'
@@ -633,7 +634,7 @@ export default {
             showThumbsUpForQuestionSubmission: showThumbsUpForQuestionSubmission,
             openEndedSubmissionRequired: openEndedSubmissionRequired,
             last_open_ended_submission: lastOpenEndedSubmission,
-            isOpenEndedFileSubmission: question.open_ended_submission_type === 'file',
+            isOpenEndedFileSubmission: ['file', 'scribble'].includes(question.open_ended_submission_type),
             showThumbsUpForOpenEndedSubmission: showThumbsUpForOpenEndedSubmission,
             submission_file_exists: question.submission_file_exists,
             submission_file_url: question.submission_file_url ? question.submission_file_url : null,

@@ -662,7 +662,14 @@ class SubmissionFileController extends Controller
                     $response['score'] = $score === null ? null : $score;
                     $response['submission_file_url'] = $this->getTemporaryUrl($assignment_id, basename($submission));
                     $response['date_submitted'] = $this->convertUTCMysqlFormattedDateToHumanReadableLocalDateAndTime(date('Y-m-d H:i:s'), Auth::user()->time_zone, 'M d, Y g:i:s a');
-                    $response['message'] = "Your file submission has been saved.";
+                    // a drawing (Scribbling questions, or "draw your answer") is saved like a file, but students made it as a drawing
+                    $is_drawing = DB::table('assignment_question')
+                            ->where('assignment_id', $assignment_id)
+                            ->where('question_id', $question_id)
+                            ->value('open_ended_submission_type') === 'scribble';
+                    $response['message'] = $is_drawing
+                        ? "Your drawing has been saved."
+                        : "Your file submission has been saved.";
                     $response['completed_all_assignment_questions'] = $assignmentSyncQuestion->completedAllAssignmentQuestions($assignment);
                     break;
             }

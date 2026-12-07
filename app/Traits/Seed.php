@@ -37,6 +37,7 @@ trait Seed
                     'accounting_journal_entry',
                     'three_d_model_multiple_choice',
                     'discuss_it',
+                    'scribble',
                     'submit_molecule',
                     'marker',
                     'pushing_arrows',

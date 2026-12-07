@@ -493,7 +493,7 @@
               <td v-if="assessmentType !== 'learning tree'">
                 <span v-if="item.qti_answer_json && !isDiscussIt(item) && !isFlashcard(item)">
                   <span
-                    v-if="isQtiOrForgeWithQtiAnswerSolution(item)"
+                    v-if="isQtiOrForgeWithQtiAnswerSolution(item) && !isScribbleQuestionItem(item)"
                   >
                     <QtiJsonAnswerViewer
                       :modal-id="item.id"
@@ -686,7 +686,7 @@ import LearningTreeProperties from '~/components/LearningTreeProperties.vue'
 import AllFormErrors from '~/components/AllFormErrors.vue'
 import { isMobile } from '~/helpers/mobileCheck'
 import AlgorithmicIcon from '~/components/AlgorithmicIcon.vue'
-import { isQtiOrForgeWithQtiAnswerSolution } from '../../../helpers/Questions'
+import { isQtiOrForgeWithQtiAnswerSolution, isScribbleQuestionItem } from '../../../helpers/Questions'
 
 export default {
   middleware: 'auth',
@@ -791,6 +791,7 @@ export default {
     isMobile,
     editQuestionSource,
     isQtiOrForgeWithQtiAnswerSolution,
+    isScribbleQuestionItem,
     getRemoveForgeQuestionMessage (question) {
       return this.forgeDraftExists(question) ? 'Please first remove all drafts from the Forge Settings within the assignment.' : 'Remove question from assignment.'
     },

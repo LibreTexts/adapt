@@ -37,6 +37,7 @@
       v-if="question.technology === 'qti'"
       :key="`qti-json-${question.id}`"
       :qti-json="question.qti_json"
+      :scribble-question-id="+question.id || 0"
       :student-response="question.student_response"
       :show-submit="false"
       :previewing-question="true"

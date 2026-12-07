@@ -684,12 +684,21 @@
     >
       <div v-if="questionForm.technology === 'qti'">
         <b-button
-          v-if="questionForm.technology === 'qti' && !['discuss_it','forge','flashcard'].includes(qtiQuestionType)"
+          v-if="questionForm.technology === 'qti' && !['discuss_it','forge','flashcard','scribble'].includes(qtiQuestionType)"
           size="sm"
           variant="primary"
           @click="getQtiAnswerJson()"
         >
           View {{ questionForm.solution_html ? 'Solution' : 'Answer' }}
+        </b-button>
+        <!-- a Scribbling question has no answer, only its solution image: switch between it and the question -->
+        <b-button
+          v-if="questionForm.technology === 'qti' && qtiQuestionType === 'scribble' && questionForm.solution_html"
+          size="sm"
+          variant="primary"
+          @click="toggleScribbleSolution()"
+        >
+          View {{ showQtiAnswer ? 'Question' : 'Solution' }}
         </b-button>
         <QtiJsonQuestionViewer
           :key="`qti-json-question-viewer-${qtiJsonQuestionViewerKey}`"
@@ -700,6 +709,8 @@
           :show-response-feedback="false"
           :preview-or-solution="showQtiAnswer"
           :previewing-question="previewingQuestion"
+          :question-id="isEdit && questionToEdit ? +questionToEdit.id : 0"
+          :scribble-background-preview-url="scribbleBackgroundPreviewUrl"
         />
         <div
           v-if="showQtiAnswer && questionForm.solution_html"
@@ -1512,6 +1523,7 @@
                   </b-tooltip>
                 </template>
                 <b-form-select v-model="questionForm.open_ended_submission_type"
+                               :disabled="questionForm.technology === 'qti' && qtiQuestionType === 'scribble'"
                                :options="openEndedSubmissionTypeOptions"
                                :style="['0',0,'no submission, manual grading'].includes(questionForm.open_ended_submission_type) ? 'width:250px' : 'width:100px'"
                                size="sm"
@@ -1786,6 +1798,19 @@
                                   @change="initQTIQuestionType($event)"
                     >
                       Multiple Choice
+                    </b-form-radio>
+                    <b-form-radio v-model="qtiQuestionType" name="qti-question-type" value="scribble"
+                                  @change="initQTIQuestionType($event)"
+                    >
+                      Scribbling
+                      <QuestionCircleTooltip id="scribbling-question-tooltip" />
+                      <b-tooltip target="scribbling-question-tooltip"
+                                 delay="250"
+                                 triggers="hover focus"
+                      >
+                        Students answer by drawing, on a bare canvas or over an image you upload. Their drawing is
+                        submitted as an image and graded like a file upload.
+                      </b-tooltip>
                     </b-form-radio>
                     <b-form-radio v-model="qtiQuestionType" name="qti-question-type" value="select_choice"
                                   @change="initQTIQuestionType($event)"
@@ -2124,6 +2149,7 @@
                          'submit_molecule',
                          'marker',
                          'pushing_arrows',
+                         'scribble',
                          'discuss_it'].includes(qtiQuestionType) && qtiJson"
                   class="mb-2"
                 >
@@ -2163,6 +2189,14 @@
                                   :message="questionForm.errors.get(`qti_prompt`)"
                     />
                   </b-card>
+                  <ScribbleQuestionEditor v-if="qtiQuestionType === 'scribble'"
+                                          :qti-json="qtiJson"
+                                          :question-id="isEdit && questionToEdit ? +questionToEdit.id : 0"
+                                          :server-error="questionForm.errors.get('qti_json') || ''"
+                                          @updateQtiJson="updateQtiJson"
+                                          @previewUrl="scribbleBackgroundPreviewUrl = $event"
+                                          @clearError="questionForm.errors.clear('qti_json')"
+                  />
                   <div v-if="qtiQuestionType === 'discuss_it'">
                     <div v-if="isEdit" class="pt-3">
                       <b-alert variant="info" show>
@@ -2914,13 +2948,15 @@
             An answer/solution to the question, and a hint for students may
             be optionally associated with the question.
           </p>
-          <CKEditorFileToLinkUploader v-if="activeTabIndex === 3"
+          <!-- a link to a file is pasted into the text editors; a Scribbling question's solution is an image instead -->
+          <CKEditorFileToLinkUploader v-if="activeTabIndex === 3 && qtiQuestionType !== 'scribble'"
                                       :upload-file-type="'secondary-content'"
                                       :tutorial-video-src="'https://customer-9mlff0qha6p39qdq.cloudflarestream.com/7fa7a91d78df24a66bf62c3e766d5058/iframe?poster=https%3A%2F%2Fcustomer-9mlff0qha6p39qdq.cloudflarestream.com%2F7fa7a91d78df24a66bf62c3e766d5058%2Fthumbnails%2Fthumbnail.jpg%3Ftime%3D%26height%3D600'"
                                       :modal-title="'Adding Files to Secondary Content'"
           />
           <div
-            v-for="editorGroup in editorGroups.filter(group => !['technology','a11y_auto_graded_question_id','non_technology_text','text_question','notes'].includes(group.id))"
+            v-for="editorGroup in editorGroups.filter(group => !['technology','a11y_auto_graded_question_id','non_technology_text','text_question','notes'].includes(group.id) &&
+              !(group.id === 'answer_html' && qtiQuestionType === 'scribble'))"
             :key="editorGroup.id"
           >
             <div v-if="editorGroup.id === 'solution_html' &&
@@ -2981,7 +3017,16 @@
                   Native question types already have the answer built into the question creation process.
                 </b-alert>
               </div>
+              <!-- a Scribbling question's solution is an image: uploaded, or drawn on the question's image -->
+              <ScribbleSolutionEditor
+                v-if="editorGroup.id === 'solution_html' && qtiQuestionType === 'scribble'"
+                v-show="editorGroups.find(group => group.id === editorGroup.id).expanded"
+                :solution-html="questionForm.solution_html || ''"
+                :background-src="qtiJson.canvas === 'image' ? scribbleBackgroundPreviewUrl : ''"
+                @update="questionForm.solution_html = $event || null"
+              />
               <ckeditor
+                v-else
                 v-show="editorGroups.find(group => group.id === editorGroup.id).expanded && !(isNativeQti() && editorGroup.id === 'answer_html')"
                 :id="editorGroup.label"
                 v-model="questionForm[editorGroup.id]"
@@ -3170,6 +3215,8 @@ import AccountingReport from './accounting/AccountingReport.vue'
 import Flashcard from './Flashcard.vue'
 import WebworkMacroPickerModal from '../WebworkMacroPickerModal.vue'
 import QuestionCircleTooltip from '../QuestionCircleTooltip.vue'
+import ScribbleQuestionEditor from './ScribbleQuestionEditor.vue'
+import ScribbleSolutionEditor from './ScribbleSolutionEditor.vue'
 
 const parameters3DModel = {
   modelID: '',
@@ -3330,6 +3377,8 @@ const textEntryInteractionJson = {
 export default {
   name: 'CreateQuestion',
   components: {
+    ScribbleQuestionEditor,
+    ScribbleSolutionEditor,
     QuestionCircleTooltip,
     SolutionFileHtml,
     HintFileHtml,
@@ -3509,6 +3558,7 @@ export default {
     showFolderOptions: true,
     ckeditorKeyDown: false,
     nativeType: 'basic',
+    scribbleBackgroundPreviewUrl: '',
     fullyMounted: false,
     webworkAttachmentToDelete: '',
     webworkImageOptions: {
@@ -4729,6 +4779,11 @@ export default {
             this.questionForm.qti_prompt = this.qtiJson['prompt']
             this.questionForm.qti_json = JSON.stringify(this.qtiJson)
             break
+          case ('scribble'):
+            this.questionForm.open_ended_submission_type = 'scribble'
+            this.questionForm.qti_prompt = this.qtiJson['prompt']
+            this.questionForm.qti_json = JSON.stringify(this.qtiJson)
+            break
           case ('submit_molecule'):
           case ('marker'):
             this.receivedStructure = false
@@ -5098,6 +5153,12 @@ export default {
             this.qtiPrompt = this.qtiJson['prompt']
             this.qtiQuestionType = this.qtiJson.questionType
             break
+          case ('scribble'):
+            this.qtiQuestionType = 'scribble'
+            // one of the Basic types
+            this.nativeType = 'basic'
+            this.scribbleBackgroundPreviewUrl = ''
+            break
           case ('three_d_model_multiple_choice'):
             this.qtiQuestionType = this.qtiJson.questionType
             this.nativeType = '3d_model'
@@ -5416,6 +5477,9 @@ export default {
       } else if (type === 'discuss_it') {
         this.qtiQuestionType = 'discuss_it'
         this.initQTIQuestionType('discuss_it')
+      } else if (type === 'scribble') {
+        this.qtiQuestionType = 'scribble'
+        this.initQTIQuestionType('scribble')
       } else if (type === '3d_model') {
         // CHANGED: auto-select multiple choice, only one option implemented
         this.qtiQuestionType = 'three_d_model_multiple_choice'
@@ -5649,6 +5713,14 @@ export default {
         }
       }
     },
+    async toggleScribbleSolution () {
+      this.showQtiAnswer = !this.showQtiAnswer
+      this.qtiAnswerJson = JSON.stringify(this.qtiJson)
+      this.qtiJsonQuestionViewerKey++
+      if (this.showQtiAnswer) {
+        await this.typesetQtiPreviewSolution()
+      }
+    },
     async getQtiAnswerJson () {
       this.previewingQuestion = false
       try {
@@ -5829,6 +5901,10 @@ export default {
           ? (this.qtiJson.prompt || '')
           : ''
       this.questionForm.errors.clear()
+      if (questionType !== 'scribble' && this.questionForm.open_ended_submission_type === 'scribble') {
+        // leaving Scribbling: other types aren't answered by drawing
+        this.questionForm.open_ended_submission_type = '0'
+      }
       this.qtiJson = {}
       this.simpleChoices = []
       for (let i = 0; i < this.generalFeedbacks.length; i++) {
@@ -5846,6 +5922,18 @@ export default {
           }
           this.qtiQuestionType = 'forge'
           this.qtiPrompt = ''
+          break
+        case ('scribble'):
+          // answered only by drawing, which is submitted like a file upload
+          this.questionForm.open_ended_submission_type = 'scribble'
+          this.scribbleBackgroundPreviewUrl = ''
+          this.qtiJson = {
+            questionType: 'scribble',
+            prompt: '',
+            canvas: 'blank',
+            backgroundImageS3Key: null
+          }
+          this.qtiQuestionType = 'scribble'
           break
         case ('discuss_it'):
           this.questionForm.open_ended_component = '1'
@@ -6511,6 +6599,10 @@ export default {
               break
             case ('discuss_it'):
               this.qtiJson.media_uploads = this.questionForm.media_uploads
+              this.previewingQuestion = true
+              this.$forceUpdate()
+              break
+            case ('scribble'):
               this.previewingQuestion = true
               this.$forceUpdate()
               break

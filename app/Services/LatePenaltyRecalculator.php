@@ -685,7 +685,7 @@ class LatePenaltyRecalculator
     private function completionScore($assignment_question, int $user_id, array $context): float
     {
         $factor = 1;
-        if (in_array($assignment_question->open_ended_submission_type, ['file', 'audio', 'text'])) {
+        if (in_array($assignment_question->open_ended_submission_type, ['file', 'scribble', 'audio', 'text'])) {
             if ($assignment_question->completion_scoring_mode === '100% for either') {
                 if (isset($context['open_ended_submissions']["$user_id|$assignment_question->question_id"])) {
                     $factor = 0;

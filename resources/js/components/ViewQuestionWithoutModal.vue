@@ -21,6 +21,7 @@
       <QtiJsonQuestionViewer
         :key="`qti-json-question-viewer-${question.id}`"
         :qti-json="question.qti_json"
+        :scribble-question-id="+question.id || 0"
         :show-qti-answer="true"
         :show-submit="showSubmit"
         :show-response-feedback="true"

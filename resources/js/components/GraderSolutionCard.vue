@@ -55,6 +55,7 @@
             v-else
             :key="`grader-native-answer-${questionId}`"
             :qti-json="solution.qti_answer_json"
+            :scribble-question-id="+questionId || 0"
             :show-qti-answer="true"
             :show-submit="false"
             :show-response-feedback="false"
@@ -68,6 +69,7 @@
 
 <script>
 import QtiJsonQuestionViewer from '~/components/QtiJsonQuestionViewer'
+import { isScribbleQuestionItem } from '~/helpers/Questions'
 
 const STORAGE_KEY = 'graderSolutionCardShown'
 
@@ -105,7 +107,9 @@ export default {
       return /\.pdf$/i.test(name)
     },
     hasQtiAnswerOnly () {
-      return Boolean(this.solution && !this.solution.solution_type && this.solution.qti_answer_json)
+      // a Scribbling question has no correct answer to show; its solution is an image in the solution HTML
+      return Boolean(this.solution && !this.solution.solution_type && this.solution.qti_answer_json &&
+        !isScribbleQuestionItem(this.solution))
     },
     parsedQtiAnswer () {
       if (!this.hasQtiAnswerOnly) {
@@ -147,7 +151,7 @@ export default {
     },
     // the card only shows when there is something to show
     hasSolution () {
-      return Boolean(this.solution && (this.solution.solution_type || this.solution.qti_answer_json))
+      return Boolean(this.solution && (this.solution.solution_type || this.hasQtiAnswerOnly))
     }
   },
   watch: {
