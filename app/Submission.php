@@ -1988,7 +1988,7 @@ class Submission extends Model
     function computeScoreForCompletion($assignment_question)
     {
         $completion_scoring_factor = 1;
-        if (in_array($assignment_question->open_ended_submission_type, ['file', 'audio', 'text'])) {
+        if (in_array($assignment_question->open_ended_submission_type, ['file', 'scribble', 'audio', 'text'])) {
             if ($assignment_question->completion_scoring_mode === '100% for either') {
                 $open_ended_submission_exists = DB::table('submission_files')->where('user_id', Auth::user()->id)
                     ->where('assignment_id', $assignment_question->assignment_id)

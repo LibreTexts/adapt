@@ -202,7 +202,7 @@ class SubmissionFile extends Model
                 ->where(function ($query) use ($no_uploads_question_id, $forge_question_ids) {
                     $query->whereIn('question_id', $no_uploads_question_id)
                         ->orWhereIn('question_id', $forge_question_ids)
-                        ->orWhereIn('open_ended_submission_type', ['file', 'text', 'audio']);
+                        ->orWhereIn('open_ended_submission_type', ['file', 'scribble', 'text', 'audio']);
                 })
                 ->orderBy('order')
                 ->get();

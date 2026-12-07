@@ -34,12 +34,12 @@
           ref="CKEditorFileToLinkUploader"
           v-model="files"
           class="btn btn-primary btn-sm"
-          :accept="'.pdf,.docx,.xlxs'"
+          :accept="'.pdf,.docx,.xlsx'"
           put-action="/put.method"
           @input-file="inputFile"
           @input-filter="inputUploadFileFilter"
         >
-          Upload .pdf, .docx, or .xlxs file
+          Upload .pdf, .docx, or .xlsx file
         </file-upload>
         <QuestionCircleTooltipModal :aria-label="'Adding Files to Secondary Content'"
                                     :modal-id="'modal-adding-files-to-ckeditor'"
@@ -178,7 +178,7 @@ export default {
           return prevent()
         }
         let acceptedExtensionsRegex
-        acceptedExtensionsRegex = /\.(pdf|xlxs|docx)$/i
+        acceptedExtensionsRegex = /\.(pdf|xlsx|docx)$/i
 
         const validExtension = acceptedExtensionsRegex.test(newFile.name)
         if (!validExtension) {

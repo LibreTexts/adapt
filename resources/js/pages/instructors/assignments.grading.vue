@@ -1319,6 +1319,8 @@
                                                      :show-submit="false"
                                                      :show-response-feedback="false"
                                                      :student-response="getStudentResponse(grading[currentStudentPage - 1])"
+                                                     :scribble-question-id="+grading[currentStudentPage - 1]['open_ended_submission']['question_id'] || 0"
+                                                     scribble-image-only
                               />
                             </div>
 
@@ -4226,7 +4228,8 @@ export default {
       if (submission !== null && submission.split('.').pop() === 'pdf') {
         this.isOpenEndedFileSubmission = true
       } else {
-        this.isOpenEndedFileSubmission = (this.openEndedType === 'file')
+        // a drawing is submitted as an image file
+        this.isOpenEndedFileSubmission = ['file', 'scribble'].includes(this.openEndedType)
         this.isOpenEndedAudioSubmission = (this.openEndedType === 'audio')
         this.isOpenEndedTextSubmission = (this.openEndedType === 'text')
       }

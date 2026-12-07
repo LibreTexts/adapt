@@ -2014,6 +2014,10 @@ class AssignmentSyncQuestionController extends Controller
                                     $assignment_question->open_ended_submission_type = $assignment->default_open_ended_submission_type;
                                     $assignment_question->open_ended_text_editor = $assignment->default_open_ended_text_editor;
                                 }
+                                if ($possible_discuss_it_question->isScribble()) {
+                                    $assignment_question->open_ended_submission_type = 'scribble';
+                                    $assignment_question->open_ended_text_editor = null;
+                                }
                                 $assignment_question_learning_tree = false;
                                 break;
                             default:
@@ -2915,7 +2919,7 @@ class AssignmentSyncQuestionController extends Controller
                 $columns['is_formative_question'] = in_array($value->question_id, $formative_questions);
                 $columns['auto_graded_only'] = !($value->technology === 'text' || $value->open_ended_submission_type);
                 $columns['is_open_ended'] = $value->open_ended_submission_type !== '0';
-                if (in_array($value->open_ended_submission_type, ['audio', 'file', 'text'])) {
+                if (in_array($value->open_ended_submission_type, ['audio', 'file', 'scribble', 'text'])) {
                     $show_reset_open_ended_button = true;
                 }
                 if ($columns['is_open_ended']) {
@@ -3078,7 +3082,7 @@ class AssignmentSyncQuestionController extends Controller
                     $response['questions'][$question_info->question_id] = $question_info;
                     //for the axios call from questions.get.vue
                     $response['question_ids'][] = $question_info->question_id;
-                    if ($question_info->open_ended_submission_type === 'file') {
+                    if (in_array($question_info->open_ended_submission_type, ['file', 'scribble'])) {
                         $response['question_files'][] = $question_info->question_id;
                     }
 
@@ -3162,6 +3166,10 @@ class AssignmentSyncQuestionController extends Controller
             }
 
             $data = $request->validated();
+            if ($question->isScribble() && $data['open_ended_submission_type'] !== 'scribble') {
+                $response['message'] = 'Scribbling questions are answered by drawing, so their submission type stays Scribble.';
+                return $response;
+            }
             $open_ended_text_editor = null;
             if ((strpos($data['open_ended_submission_type'], 'text') !== false)) {
                 $open_ended_text_editor = str_replace(' text', '', $data['open_ended_submission_type']);

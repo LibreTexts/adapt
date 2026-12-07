@@ -341,6 +341,7 @@ Route::group(['middleware' => ['auth:api', 'analytics','rate.limit.by.user']], f
     Route::get('/extra-credit/{course}/{user}', 'ExtraCreditController@show');
 
     Route::post('/ckeditor/upload', 'CKEditorController@upload');
+    Route::get('/scribble/questions/{question}/background', 'ScribbleController@background');
     Route::post('/ckeditor/upload&responseType=json', 'CKEditorController@upload');
 
     Route::get('/assign-to-groups/{course}', 'AssignToGroupController@assignToGroups');

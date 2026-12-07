@@ -2,6 +2,20 @@ import axios from 'axios'
 import { updateModalToggleIndex } from './accessibility/fixCKEditor'
 import Form from 'vform/src'
 
+// a Scribbling question has no correct answer to show: its solution, if any, is an image in the solution
+export function isScribbleQuestionItem (item) {
+  for (const json of [item && item.qti_json, item && item.qti_answer_json]) {
+    try {
+      if (json && JSON.parse(json).questionType === 'scribble') {
+        return true
+      }
+    } catch (error) {
+      // not JSON: not a native question
+    }
+  }
+  return false
+}
+
 export function isQtiOrForgeWithQtiAnswerSolution (item) {
   try {
     return !['forge', 'forge_iteration'].includes(JSON.parse(item.qti_answer_json).questionType) ||
@@ -313,6 +327,7 @@ export const responseFormatOptions = [
 export const openEndedSubmissionTypeOptions = [
   { value: 'rich text', text: 'Rich Text' },
   { value: 'file', text: 'File' },
+  { value: 'scribble', text: 'Scribble' },
   { value: 'audio', text: 'Audio' },
   { value: 0, text: 'No submission, auto grading' },
   { value: 'no submission, manual grading', text: 'No submission, manual grading' }

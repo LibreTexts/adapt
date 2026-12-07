@@ -76,7 +76,7 @@ class StoreAssignmentProperties extends FormRequest
                 'late_policy' => Rule::in(['not accepted', 'marked late', 'deduction']),
                 'include_in_weighted_average' => Rule::in([0, 1]),
                 'instructions' => 'max:10000',
-                'default_open_ended_submission_type' => Rule::in(['file', 'rich text', 'audio', 0]),
+                'default_open_ended_submission_type' => Rule::in(['file', 'scribble', 'rich text', 'audio', 0]),
                 'notifications' => Rule::in([0, 1]),
                 'formative' => Rule::in([0, 1]),
                 'can_contact_instructor_auto_graded' => Rule::in(['always', 'before submission', 'before due date', 'after due date', 'never'])

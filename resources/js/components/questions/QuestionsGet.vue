@@ -327,6 +327,7 @@
         <b-button v-if="questionToView.qti_json
         && !isDiscussIt(questionToView)
         && !isFlashcard(questionToView)
+        && !isScribbleQuestionItem(questionToView)
         && isQtiOrForgeWithQtiAnswerSolution(questionToView, 'qti_json')"
                   size="sm"
                   variant="outline-info"
@@ -1571,7 +1572,7 @@ import QtiJsonAnswerViewer from '../QtiJsonAnswerViewer'
 import FormativeWarning from '../FormativeWarning.vue'
 import { initCentrifuge } from '~/helpers/Centrifuge'
 import FormattedQuestionTypeRadio from '../FormattedQuestionTypeRadio.vue'
-import { isQtiOrForgeWithQtiAnswerSolution } from '../../helpers/Questions'
+import { isQtiOrForgeWithQtiAnswerSolution, isScribbleQuestionItem } from '../../helpers/Questions'
 
 export default {
   components: {
@@ -1914,6 +1915,7 @@ export default {
   },
   methods: {
     isQtiOrForgeWithQtiAnswerSolution,
+    isScribbleQuestionItem,
     doCopy,
     initCentrifuge,
     // Config for the shared fetchers in ~/helpers/SubjectChapterSection.js.
@@ -2033,7 +2035,7 @@ export default {
           switch (this.qtiContentType) {
             case ('basic'):
               options = [
-                'Fill-in-the-blank', 'Flashcard', 'Matching', 'Multi Numerical', 'Multiple Answer', 'Multiple Choice', 'Select Choice', 'Single Numerical', 'True/False']
+                'Fill-in-the-blank', 'Flashcard', 'Matching', 'Multi Numerical', 'Multiple Answer', 'Multiple Choice', 'Scribbling', 'Select Choice', 'Single Numerical', 'True/False']
               break
             case ('sketcher'):
               options = ['Marker', 'Pushing Arrows', 'Submit Molecule']
@@ -2889,7 +2891,8 @@ export default {
           let questionType
           questionType = this.formattedQuestionType
           if (this.allQuestionsTechnology === 'qti') {
-            if (this.qtiContentType === 'discuss_it') {
+            // these native types have no sub-types to choose from: the type itself is the filter
+            if (['discuss_it', 'scribble'].includes(this.qtiContentType)) {
               questionType = this.qtiContentType
             }
           }
