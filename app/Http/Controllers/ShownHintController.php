@@ -53,8 +53,9 @@ class ShownHintController extends Controller
                 }
                 $response['hint'] = $webwork_response['message'];
             } else {
-                $question->addTimeToS3Files($question->hint, new \DOMDocument(), false);
-                $response['hint'] = $question->hint;
+                // addTimeToS3Files returns freshly signed S3 URLs; the stored hint keeps
+                // the ones signed when it was saved, which eventually expire.
+                $response['hint'] = $question->addTimeToS3Files($question->hint, new \DOMDocument(), false);
             }
 
             $response['type'] = 'success';

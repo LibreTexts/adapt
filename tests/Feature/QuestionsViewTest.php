@@ -1043,6 +1043,33 @@ class QuestionsViewTest extends TestCase
     }
 
     #[\PHPUnit\Framework\Attributes\Test]
+    public function shown_hint_returns_freshly_signed_s3_image_urls()
+    {
+        $this->assignment->can_view_hint = true;
+        $this->assignment->save();
+
+        $stale_src = 'https://adapt.s3.us-west-2.amazonaws.com/uploads/images/hint-image.png?X-Amz-Expires=604800&X-Amz-Signature=stale';
+        $this->question->hint = '<p>Look at this:</p><img src="' . $stale_src . '" alt="diagram">';
+        $this->question->save();
+
+        // The plain fake disk can't make temporary URLs, so stand one in.
+        $disk = \Mockery::mock(Storage::fake('s3'));
+        $disk->shouldReceive('temporaryUrl')->andReturnUsing(function ($key) {
+            return "https://s3.test/$key?signature=fresh";
+        });
+        Storage::set('s3', $disk);
+
+        $response = $this->actingAs($this->student_user)
+            ->postJson("/api/shown-hints/assignments/{$this->assignment->id}/question/{$this->question->id}")
+            ->assertJson(['type' => 'success']);
+
+        $hint = $response->json('hint');
+        $this->assertStringContainsString('https://s3.test/uploads/images/hint-image.png?signature=fresh', $hint);
+        $this->assertStringNotContainsString('X-Amz-Signature=stale', $hint);
+        $this->assertStringContainsString('Look at this:', $hint);
+    }
+
+    #[\PHPUnit\Framework\Attributes\Test]
     public function students_cannot_ask_for_hint_to_be_shown_if_instructor_does_not_allow_it()
     {
         $this->assignment->can_view_hint = false;
