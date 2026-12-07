@@ -44,7 +44,7 @@
     "sweetalert2": "^8.19.0",
     "uuid": "^8.3.2",
     "vform": "^1.0.1",
-    "vue": "^2.6.12",
+    "vue": "^3.0.0",
     "vue-audio-recorder": "^3.0.1",
     "vue-bootstrap-typeahead": "^0.2.6",
     "vue-browser-detect-plugin": "^0.1.18",
