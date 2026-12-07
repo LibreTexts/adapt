@@ -307,6 +307,31 @@
           </b-form-radio>
         </b-form-radio-group>
       </b-form-group>
+      <b-form-group
+        label-cols-sm="3"
+        label-cols-lg="2"
+      >
+        <template #label>
+          Add to
+          <a id="explanation_of_import_list_status"
+             v-b-tooltip="'Put a course in your Sandbox if you are bringing it in to look through rather than to teach. It stays out of your Active courses, and you can move it at any time.'"
+             href="#"
+             aria-label="Explanation of where the imported course goes"
+          >
+            <b-icon class="text-muted"
+                    icon="question-circle"
+            />
+          </a>
+        </template>
+        <b-form-radio-group v-model="courseToImportForm.list_status" class="mt-2">
+          <b-form-radio name="import-list-status" value="active">
+            My Active courses
+          </b-form-radio>
+          <b-form-radio name="import-list-status" value="sandbox">
+            My Sandbox
+          </b-form-radio>
+        </b-form-radio-group>
+      </b-form-group>
       <template #modal-footer>
         <b-button
           size="sm"
@@ -547,7 +572,45 @@
           </b-button>
         </b-alert>
       </div>
-      <div class="table-responsive">
+      <div v-if="canSortIntoLists" class="d-flex align-items-center flex-wrap mb-2">
+        <b-nav tabs class="flex-grow-1 course-list-tabs" aria-label="Which courses to show">
+          <b-nav-item v-for="list in courseLists"
+                      :key="list.status"
+                      :active="listStatus === list.status"
+                      :aria-current="listStatus === list.status ? 'page' : null"
+                      @click="listStatus = list.status"
+          >
+            {{ list.label }}
+            <b-badge :variant="listStatus === list.status ? 'primary' : 'light'" class="ml-1">
+              {{ courseCounts[list.status] }}
+            </b-badge>
+          </b-nav-item>
+        </b-nav>
+        <a id="course_lists_explanation"
+           v-b-tooltip="courseListsTooltip"
+           href="#"
+           class="ml-2"
+           aria-label="Explanation of Active, Sandbox and Archived courses"
+           @click.prevent
+        ><b-icon class="text-muted" icon="question-circle" /></a>
+      </div>
+      <div v-if="canSortIntoLists && !visibleCourses.length" class="mt-3">
+        <b-alert show variant="info">
+          <span v-if="listStatus === 'active'">
+            You have no active courses. Courses in your Sandbox or Archived courses can be moved back here with
+            the <b-icon icon="archive" /> button.
+          </span>
+          <span v-else-if="listStatus === 'sandbox'">
+            Your Sandbox is empty. When you import a course just to look through it, choose "My Sandbox" so it stays out
+            of your Active courses.
+          </span>
+          <span v-else>
+            You have no archived courses. Archive a course you are done with using the <b-icon icon="archive" /> button;
+            it stays available here and nothing changes for your students.
+          </span>
+        </b-alert>
+      </div>
+      <div v-show="!canSortIntoLists || visibleCourses.length" class="table-responsive">
         <table class="table table-striped courses-table" aria-label="Course List">
           <thead>
           <tr>
@@ -570,16 +633,16 @@
             <th v-if="[2,4].includes(user.role)">
               Term
             </th>
-            <th :style="[2,4].includes(user.role) ? 'width:120px' : ''">
+            <th :style="[2,4].includes(user.role) ? 'width:145px' : ''">
               Actions
             </th>
           </tr>
           </thead>
-          <tbody is="draggable" v-model="courses" tag="tbody"
+          <tbody is="draggable" v-model="visibleCourses" tag="tbody"
                  :options="{disabled : user.role === 4, handle: '.handle'}"
                  @end="saveNewOrder"
           >
-          <tr v-for="course in courses"
+          <tr v-for="course in visibleCourses"
               :key="course.id"
               :style="!course.shown && user.role === 2 ? 'background: #ffe8e7' : ''"
           >
@@ -732,6 +795,31 @@
                       </b-tooltip>
                     </span>
 
+                    <span class="pr-1">
+                      <b-dropdown :id="getTooltipTarget('moveCourse',course.id)"
+                                  variant="link"
+                                  size="sm"
+                                  no-caret
+                                  boundary="window"
+                                  toggle-class="p-0 border-0 align-baseline"
+                                  class="move-course-dropdown"
+                      >
+                        <template #button-content>
+                          <b-icon class="text-muted"
+                                  icon="archive"
+                                  :aria-label="`Move ${course.name} to another list`"
+                          />
+                        </template>
+                        <b-dropdown-header>Move to</b-dropdown-header>
+                        <b-dropdown-item v-for="list in courseLists.filter(list => list.status !== courseListStatus(course))"
+                                         :key="list.status"
+                                         @click="moveCourse(course, list.status)"
+                        >
+                          {{ list.label }}
+                        </b-dropdown-item>
+                      </b-dropdown>
+                    </span>
+
                     <b-tooltip :target="getTooltipTarget('deleteCourse',course.id)"
                                delay="500"
                                triggers="hover focus"
@@ -866,8 +954,20 @@ export default {
       shift_dates: '',
       due_date: '',
       due_time: '',
-      auto_releases: 'use existing'
+      auto_releases: 'use existing',
+      list_status: 'active'
     }),
+    listStatus: 'active',
+    courseLists: [
+      { status: 'active', label: 'Active' },
+      { status: 'sandbox', label: 'Sandbox' },
+      { status: 'archived', label: 'Archived' }
+    ],
+    courseListsTooltip: {
+      fallbackPlacement: ['left'],
+      placement: 'left',
+      title: 'Active: the courses you are working with. Sandbox: courses you brought in to look through rather than to teach. Archived: courses you are done with. Moving a course only changes your own My Courses page; it doesn\'t change what students (or your co-instructors) see. To hide a course from students, use Shown.'
+    },
     newCourseForm: new Form({
       school: '',
       name: '',
@@ -888,9 +988,40 @@ export default {
       formative: '0'
     })
   }),
-  computed: mapGetters({
-    user: 'auth/user'
-  }),
+  computed: {
+    ...mapGetters({
+      user: 'auth/user'
+    }),
+    canSortIntoLists () {
+      return Boolean(this.user) && [2, 5].includes(this.user.role)
+    },
+    courseCounts () {
+      const counts = { active: 0, sandbox: 0, archived: 0 }
+      for (const course of this.courses) {
+        counts[this.courseListStatus(course)]++
+      }
+      return counts
+    },
+    visibleCourses: {
+      get () {
+        return this.canSortIntoLists
+          ? this.courses.filter(course => this.courseListStatus(course) === this.listStatus)
+          : this.courses
+      },
+      // dragging reorders only the courses in the current list: put them back into the same slots of the full list
+      // so the courses in the other lists keep their places
+      set (reorderedVisibleCourses) {
+        if (!this.canSortIntoLists) {
+          this.courses = reorderedVisibleCourses
+          return
+        }
+        const reordered = [...reorderedVisibleCourses]
+        this.courses = this.courses.map(course => this.courseListStatus(course) === this.listStatus
+          ? reordered.shift()
+          : course)
+      }
+    }
+  },
   watch: {
     courseToImport (newValue, oldValue) {
       if (newValue !== oldValue) {
@@ -963,6 +1094,20 @@ export default {
   },
   methods: {
     initCentrifuge,
+    courseListStatus (course) {
+      return ['active', 'sandbox', 'archived'].includes(course.list_status) ? course.list_status : 'active'
+    },
+    async moveCourse (course, status) {
+      try {
+        const { data } = await axios.patch(`/api/course-orders/${course.id}/status`, { status })
+        this.$noty[data.type](data.message)
+        if (data.type === 'success') {
+          course.list_status = status
+        }
+      } catch (error) {
+        this.$noty.error(error.message)
+      }
+    },
     isMobile,
     async continueToCloneOrImport () {
       this.checkedForDiscussItOrClickerOrOpenEndedInRealTimeQuestions = true
@@ -1051,6 +1196,7 @@ export default {
         return
       }
       this.courseToImportForm.action = 'clone'
+      this.courseToImportForm.list_status = 'active'
       if (this.cloneCourseOption === 'as-beta') {
         course = await this.getAlphaCourseFromBetaCourse(course)
         this.$bvModal.hide('modal-clone-beta')
@@ -1198,6 +1344,7 @@ export default {
           formatted_course: course.formatted_course
         }))
         this.courseToImport = null
+        this.courseToImportForm.list_status = 'active'
         this.$bvModal.show('modal-import-course')
       } catch (error) {
         this.$noty.error(error.message)
@@ -1395,6 +1542,24 @@ body, html {
 
 svg:focus, svg:active:focus {
   outline: none !important;
+}
+
+/* the move-to dropdown sits in the row of action icons, so it should look like one of them: Bootstrap-Vue
+   enlarges icons inside buttons and dropdown toggles to 125% and bottom-aligns them, and a btn-group is
+   middle-aligned, which made the archive icon bigger and lower than the plain icon links beside it */
+.move-course-dropdown {
+  vertical-align: baseline;
+}
+
+.move-course-dropdown .btn-link {
+  font-size: inherit;
+  line-height: inherit;
+  vertical-align: baseline;
+}
+
+.move-course-dropdown .btn-link .b-icon.bi {
+  font-size: 100%;
+  vertical-align: -0.15em;
 }
 
 /* the page title already draws a line right above the table, so drop the table's own top border */

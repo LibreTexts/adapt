@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Course;
 use App\CourseOrder;
 use App\Exceptions\Handler;
 use Exception;
@@ -43,6 +44,46 @@ class CourseOrderController extends Controller
         return $response;
 
 
+    }
+
+    /**
+     * Moves a course to the user's Active, Sandbox or Archived courses. Only the user's own My Courses page changes.
+     *
+     * @param Request $request
+     * @param Course $course
+     * @param CourseOrder $courseOrder
+     * @return array
+     * @throws Exception
+     */
+    public
+    function updateStatus(Request $request, Course $course, CourseOrder $courseOrder): array
+    {
+        $response['type'] = 'error';
+        $authorized = Gate::inspect('updateStatus', [$courseOrder, $course]);
+        if (!$authorized->allowed()) {
+            $response['message'] = $authorized->message();
+            return $response;
+        }
+        $status = $request->status;
+        if (!in_array($status, CourseOrder::STATUSES, true)) {
+            $response['message'] = "The course can only be moved to Active, Sandbox or Archived.";
+            return $response;
+        }
+
+        try {
+            DB::table('course_orders')
+                ->where('course_id', $course->id)
+                ->where('user_id', $request->user()->id)
+                ->update(['status' => $status, 'updated_at' => now()]);
+            $labels = ['active' => 'Active', 'sandbox' => 'Sandbox', 'archived' => 'Archived'];
+            $response['type'] = 'success';
+            $response['message'] = "$course->name has been moved to your {$labels[$status]} courses.";
+        } catch (Exception $e) {
+            $h = new Handler(app());
+            $h->report($e);
+            $response['message'] = "There was an error moving the course.  Please try again or contact us for assistance.";
+        }
+        return $response;
     }
 
 }

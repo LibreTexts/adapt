@@ -43,4 +43,29 @@ class CourseOrderPolicy
             ? Response::allow()
             : Response::deny('You are not allowed to re-order a course that is not yours.');
     }
+
+    /**
+     * Only someone who has the course on their own My Courses page (its instructor or an accepted
+     * co-instructor) can move it there.
+     *
+     * @param User $user
+     * @param CourseOrder $courseOrder
+     * @param Course $course
+     * @return Response
+     */
+    public function updateStatus(User $user, CourseOrder $courseOrder, Course $course): Response
+    {
+        $is_instructor = (int)$course->user_id === (int)$user->id
+            || CoInstructor::where('user_id', $user->id)
+                ->where('course_id', $course->id)
+                ->where('status', 'accepted')
+                ->exists();
+        $has_course_order = DB::table('course_orders')
+            ->where('course_id', $course->id)
+            ->where('user_id', $user->id)
+            ->exists();
+        return $is_instructor && $has_course_order
+            ? Response::allow()
+            : Response::deny('You are not allowed to move a course that is not yours.');
+    }
 }

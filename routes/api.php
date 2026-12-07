@@ -370,6 +370,7 @@ Route::group(['middleware' => ['auth:api', 'analytics','rate.limit.by.user']], f
     Route::get('/courses/public/{instructor?}', 'CourseController@getPublicCourses');
     Route::get('/courses/importable', 'CourseController@getImportable');
     Route::patch('/course-orders', 'CourseOrderController@order');
+    Route::patch('/course-orders/{course}/status', 'CourseOrderController@updateStatus');
     Route::patch('/courses/auto-release/{course}', 'CourseController@autoRelease');
     Route::get('/auto-release/compare-to-default/assignment/{assignment}/course/{course}', 'AutoReleaseController@compareAssignmentToCourseDefault');
     Route::get('/auto-release/statuses/{assignment}', 'AutoReleaseController@getStatuses');

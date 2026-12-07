@@ -322,6 +322,10 @@ class Course extends Model
             $courseOrder->user_id = $user->id;
             $courseOrder->order = 0;
             $courseOrder->course_id = $course_id;
+            //an import can go straight to the instructor's Sandbox, for a course brought in only to look through
+            $courseOrder->status = (isset($request->list_status) && in_array($request->list_status, CourseOrder::STATUSES))
+                ? $request->list_status
+                : 'active';
             $courseOrder->save();
             $whitelistedDomain = new WhitelistedDomain();
             $whitelistedDomain->whitelisted_domain = $whitelistedDomain->getWhitelistedDomainFromEmail($user->email);
@@ -1010,6 +1014,7 @@ class Course extends Model
                     ->select(
                         'courses.*',
                         'course_orders.order as course_order',
+                        'course_orders.status as list_status',
                         DB::raw("CONCAT(users.first_name, ' ', users.last_name) AS main_instructor_name"),
                         DB::raw("beta_courses.id IS NOT NULL AS is_beta_course"),
                         DB::raw("EXISTS (

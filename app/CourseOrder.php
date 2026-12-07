@@ -8,6 +8,11 @@ use Illuminate\Support\Facades\DB;
 class CourseOrder extends Model
 {
     /**
+     * Where a course sits on an instructor's My Courses page (see the add_status_to_course_orders migration).
+     */
+    const STATUSES = ['active', 'sandbox', 'archived'];
+
+    /**
      * @param User $user
      * @param array $ordered_courses
      */
