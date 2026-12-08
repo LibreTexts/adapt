@@ -642,17 +642,31 @@
                   @change="processing=true;getGrading()"
                 />
               </b-col>
-              <!-- which questions have open regrade requests; each one jumps to that question -->
-              <b-col v-if="openRegradeCounts.length" class="small d-flex align-items-center flex-wrap">
-                <span class="text-muted mr-1">Open regrade requests:</span>
-                <span v-for="(count, index) in openRegradeCounts" :key="`open-regrade-count-${count.question_id}`">
-                  <b-link href="#"
-                          :class="{ 'font-weight-bold': +count.question_id === +questionView }"
-                          @click.prevent="goToQuestionWithOpenRequests(count.question_id)"
-                  >Question {{ count.question_number }} ({{ count.open_count }})</b-link><span
-                  v-if="index < openRegradeCounts.length - 1" class="mr-1"
-                >,</span>
-                </span>
+              <!-- this assignment's open regrade requests; each one goes straight to that student on that question -->
+              <b-col v-if="openRegradeRequests.length" class="d-flex align-items-center">
+                <b-dropdown size="sm"
+                            variant="outline-primary"
+                            class="open-regrade-requests"
+                            :text="`Open regrade requests (${openRegradeRequests.length})`"
+                >
+                  <b-dropdown-header>On this assignment</b-dropdown-header>
+                  <b-dropdown-item v-for="request in openRegradeRequests"
+                                   :key="`open-regrade-request-${request.id}`"
+                                   :active="isCurrentRegradeRequest(request)"
+                                   @click="goToRegradeRequest(request)"
+                  >
+                    <div>
+                      <strong>Question {{ request.question_number }}</strong> &middot; {{ request.student_name }}
+                      <span class="text-muted small">&middot; {{ request.created_at_formatted }}</span>
+                      <b-badge v-if="isCurrentRegradeRequest(request)" variant="primary" class="ml-1">
+                        Viewing
+                      </b-badge>
+                    </div>
+                    <div class="small text-muted open-regrade-request-message">
+                      {{ request.message }}
+                    </div>
+                  </b-dropdown-item>
+                </b-dropdown>
               </b-col>
               <!-- loading is shown where the grading panels go (grading-loading-placeholder) -->
             </b-form-row>
@@ -796,7 +810,9 @@
                                    :assignment-id="+assignmentId"
                                    :question-id="+questionView"
                                    :student-user-id="+grading[currentStudentPage - 1].student.user_id"
-                                   @changed="getOpenRegradeCounts"
+                                   :next-request="nextRegradeRequest"
+                                   @changed="getOpenRegradeRequests"
+                                   @next="goToRegradeRequest(nextRegradeRequest)"
             />
             <div
               v-if="grading[currentStudentPage - 1]['open_ended_submission']['late_file_submission'] !== false"
@@ -2198,7 +2214,7 @@ export default {
     processing: false,
     questionView: '',
     questionOptions: [],
-    openRegradeCounts: [],
+    openRegradeRequests: [],
     richTextFeedback: null,
     plainTextFeedback: null,
     cannedResponse: null,
@@ -2272,6 +2288,23 @@ export default {
     })
   }),
   computed: {
+    // the next open request after the one being looked at (in question order, wrapping around), for "Next request"
+    nextRegradeRequest () {
+      const studentUserId = this.grading && this.grading[this.currentStudentPage - 1] && this.grading[this.currentStudentPage - 1].student
+        ? +this.grading[this.currentStudentPage - 1].student.user_id
+        : null
+      const isCurrent = request => +request.question_id === +this.questionView && +request.student_user_id === studentUserId
+      const others = this.openRegradeRequests.filter(request => !isCurrent(request))
+      if (!others.length) {
+        return null
+      }
+      const currentIndex = this.openRegradeRequests.findIndex(isCurrent)
+      if (currentIndex === -1) {
+        return others[0]
+      }
+      const after = this.openRegradeRequests.slice(currentIndex + 1).find(request => !isCurrent(request))
+      return after || others[0]
+    },
     ...mapGetters({
       user: 'auth/user'
     }),
@@ -2480,21 +2513,33 @@ export default {
       window.dispatchEvent(new Event('resize'))
     },
     // only a convenience, so errors just leave it empty
-    async getOpenRegradeCounts () {
+    async getOpenRegradeRequests () {
       try {
-        const { data } = await axios.get(`/api/regrade-requests/assignment/${this.assignmentId}/open-counts`)
-        this.openRegradeCounts = data.type === 'success' ? data.open_counts : []
+        const { data } = await axios.get(`/api/regrade-requests/assignment/${this.assignmentId}/open`)
+        this.openRegradeRequests = data.type === 'success' ? data.open_requests : []
       } catch (error) {
-        this.openRegradeCounts = []
+        this.openRegradeRequests = []
       }
     },
-    goToQuestionWithOpenRequests (questionId) {
-      if (+questionId === +this.questionView || !this.questionOptions.find(option => +option.value === +questionId)) {
+    currentStudentUserId () {
+      const current = this.grading[this.currentStudentPage - 1]
+      return current && current.student ? +current.student.user_id : null
+    },
+    isCurrentRegradeRequest (request) {
+      return +request.question_id === +this.questionView && +request.student_user_id === this.currentStudentUserId()
+    },
+    // that student on that question, among all students (as the dashboard's links do); rubric work is saved first
+    async goToRegradeRequest (request) {
+      const question = request && this.questionOptions.find(option => +option.value === +request.question_id)
+      if (!question) {
         return
       }
-      this.questionView = this.questionOptions.find(option => +option.value === +questionId).value
+      this.questionView = question.value
+      this.gradeView = 'allStudents'
+      this.sectionId = 0
+      this.keepStudentUserIdOnReload = request.student_user_id
       this.processing = true
-      this.getGrading()
+      await this.getGrading(false)
     },
     addGlow,
     downloadSubmissionFile,
@@ -3519,7 +3564,7 @@ export default {
           return false
         }
         this.questionView = this.questionOptions[0].value
-        this.getOpenRegradeCounts()
+        this.getOpenRegradeRequests()
         let sections = data.sections
         this.hasMultipleSections = sections.length > 1
         if (this.hasMultipleSections) {
@@ -4550,6 +4595,56 @@ export default {
 <style>
 div.ar-icon svg {
   vertical-align: top !important;
+}
+
+/* the button keeps its light look when hovered, focused or open: Bootstrap fills it with solid blue then, and the
+   app's blue text vanished on it */
+.open-regrade-requests > .btn-outline-primary:hover,
+.open-regrade-requests > .btn-outline-primary:focus,
+.open-regrade-requests > .btn-outline-primary:active,
+.open-regrade-requests.show > .btn-outline-primary.dropdown-toggle {
+  background-color: #e8f0fe !important;
+  border-color: #007bff !important;
+  color: #0b4fb3 !important;
+}
+
+.open-regrade-requests > .btn-outline-primary:focus,
+.open-regrade-requests.show > .btn-outline-primary.dropdown-toggle {
+  box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.35) !important;
+}
+
+/* each open regrade request in the list: its message on one line */
+.open-regrade-requests .dropdown-menu {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+/* the student on screen: a light highlight with a bar and a "Viewing" badge, so the text keeps its own colors
+   (the app colors these items like links, which vanished on Bootstrap's blue "active" background) */
+.open-regrade-requests .dropdown-item.active,
+.open-regrade-requests .dropdown-item:active {
+  background-color: #e8f0fe;
+  color: #212529;
+  box-shadow: inset 4px 0 0 #007bff;
+}
+
+.open-regrade-requests .dropdown-item.active * {
+  color: inherit;
+}
+
+.open-regrade-requests .dropdown-item.active .text-muted {
+  color: #6c757d !important;
+}
+
+.open-regrade-requests .dropdown-item.active .badge {
+  color: #fff;
+}
+
+.open-regrade-request-message {
+  max-width: 420px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Image submission viewer */

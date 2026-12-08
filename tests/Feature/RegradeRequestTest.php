@@ -618,6 +618,96 @@ class RegradeRequestTest extends TestCase
             ->assertJson(['type' => 'error', 'message' => 'You are not allowed to view the requests for this assignment.']);
     }
 
+    /************************ the open grader's list of open requests ************************/
+
+    private function openRequests(User $user)
+    {
+        return $this->actingAs($user)->getJson("/api/regrade-requests/assignment/{$this->assignment->id}/open");
+    }
+
+    private function enrolledIn(Section $section, array $attributes = []): User
+    {
+        $student = factory(User::class)->create(array_merge(['role' => 3], $attributes));
+        factory(Enrollment::class)->create([
+            'user_id' => $student->id,
+            'section_id' => $section->id,
+            'course_id' => $this->course->id]);
+        $this->assignUserToAssignment($this->assignment->id, 'course', $this->course->id, $student->id);
+        return $student;
+    }
+
+    #[Test]
+    public function the_open_grader_lists_each_open_request_in_question_order()
+    {
+        $classmate = $this->enrolledIn($this->section, ['first_name' => 'Aki', 'last_name' => 'Mori']);
+        $this->contactGrader($this->question_2)->assertJson(['type' => 'success']);
+        $this->contactGrader($this->question_2, $classmate)->assertJson(['type' => 'success']);
+        $this->contactGrader($this->question)->assertJson(['type' => 'success']);
+        //answered, so not listed
+        $answered = $this->enrolledIn($this->section);
+        $this->contactGrader($this->question, $answered)->assertJson(['type' => 'success']);
+        $this->resolve($this->grader, (int)DB::table('regrade_requests')->where('user_id', $answered->id)->value('id'));
+
+        $response = $this->openRequests($this->instructor)->assertJson(['type' => 'success']);
+        $rows = collect($response->json('open_requests'))
+            ->map(fn($row) => [$row['question_number'], $row['student_name'], $row['message']])
+            ->all();
+        $this->assertEquals([
+            [1, 'Valentine Lee', 'I think my answer for part b is correct.'],
+            [2, 'Valentine Lee', 'I think my answer for part b is correct.'],
+            [2, 'Aki Mori', 'I think my answer for part b is correct.']], $rows);
+        $first = $response->json('open_requests')[0];
+        $this->assertEquals($this->question->id, $first['question_id']);
+        $this->assertEquals($this->student->id, $first['student_user_id']);
+        $this->assertNotEmpty($first['created_at_formatted']);
+    }
+
+    #[Test]
+    public function a_grader_only_sees_requests_from_students_they_grade()
+    {
+        $other_section = factory(Section::class)->create(['course_id' => $this->course->id]);
+        $other_student = $this->enrolledIn($other_section);
+        $other_grader = $this->graderOf($other_section); //someone else grades that section
+        $this->contactGrader($this->question)->assertJson(['type' => 'success']);
+        //the other section's student writes to their own grader
+        $this->actingAs($other_student)->postJson('/api/email/send', [
+            'subject' => 'Chem 110B Chapter 6, Question #1',
+            'text' => 'Please look at part c.',
+            'type' => 'contact_grader',
+            'extraParams' => ['question_id' => $this->question->id, 'assignment_id' => $this->assignment->id],
+            'to_user_id' => $other_grader->id])->assertJson(['type' => 'success']);
+
+        $grader_sees = collect($this->openRequests($this->grader)->assertJson(['type' => 'success'])->json('open_requests'))
+            ->pluck('student_user_id')->all();
+        $this->assertEquals([$this->student->id], $grader_sees);
+        $instructor_sees = collect($this->openRequests($this->instructor)->json('open_requests'))
+            ->pluck('student_user_id')->sort()->values()->all();
+        $expected = [$this->student->id, $other_student->id];
+        sort($expected);
+        $this->assertEquals($expected, $instructor_sees);
+    }
+
+    #[Test]
+    public function a_grader_who_cant_see_names_gets_the_open_graders_stand_in_names()
+    {
+        $this->assignment->graders_can_see_student_names = 0;
+        $this->assignment->save();
+        $this->contactGrader($this->question)->assertJson(['type' => 'success']);
+        $listed_name = $this->openRequests($this->grader)->json('open_requests')[0]['student_name'];
+        $this->assertNotEquals('Valentine Lee', $listed_name);
+        $this->assertEquals(\App\Helpers\StudentAnonymizer::fullName($this->assignment->id, $this->student->id), $listed_name);
+        //the instructor still sees the real name
+        $this->assertEquals('Valentine Lee', $this->openRequests($this->instructor)->json('open_requests')[0]['student_name']);
+    }
+
+    #[Test]
+    public function students_cannot_see_the_open_graders_list()
+    {
+        $this->contactGrader()->assertJson(['type' => 'success']);
+        $this->openRequests($this->student)
+            ->assertJson(['type' => 'error', 'message' => 'You are not allowed to view the requests for this assignment.']);
+    }
+
     /************************ on the question page ************************/
 
     private function mineForQuestion(User $user, ?Question $question = null)

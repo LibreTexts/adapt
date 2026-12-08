@@ -58,6 +58,18 @@
         </b-button>
       </div>
     </div>
+    <!-- work through the assignment's open requests without going back to the list -->
+    <div class="border-top pt-2 mt-3">
+      <b-button v-if="nextRequest"
+                size="sm"
+                variant="outline-primary"
+                @click="$emit('next')"
+      >
+        Next request: Question {{ nextRequest.question_number }} &middot; {{ nextRequest.student_name }}
+        <b-icon icon="arrow-right" aria-hidden="true" />
+      </b-button>
+      <span v-else class="small text-muted">No other open requests on this assignment.</span>
+    </div>
   </b-card>
 </template>
 
@@ -78,6 +90,11 @@ export default {
     studentUserId: {
       type: [Number, String],
       required: true
+    },
+    // the assignment's next open request after this one, if any (from the open grader's list)
+    nextRequest: {
+      type: Object,
+      default: null
     }
   },
   data: () => ({

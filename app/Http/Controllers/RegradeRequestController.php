@@ -6,6 +6,7 @@ use App\Helpers\StudentAnonymizer;
 
 use App\Assignment;
 use App\Course;
+use App\Enrollment;
 use App\Exceptions\Handler;
 use App\Mail\RegradeRequestResolved;
 use App\Question;
@@ -321,6 +322,91 @@ class RegradeRequestController extends Controller
             $h = new Handler(app());
             $h->report($e);
             $response['message'] = "There was an error getting the student's messages.  Please try again or contact us for assistance.";
+        }
+        return $response;
+    }
+
+    /**
+     * The open grader's list of this assignment's open requests: one row per request, in question order, so a grader
+     * can go straight to that student on that question. Only students the viewer grades are listed (a grader sees
+     * the sections they grade, as in the open grader), and a grader who can't see names gets the same stand-in names
+     * the open grader shows them.
+     *
+     * @param Request $request
+     * @param Assignment $assignment
+     * @param RegradeRequest $regradeRequest
+     * @param Enrollment $enrollment
+     * @return array
+     * @throws Exception
+     */
+    public function openForAssignment(Request $request, Assignment $assignment, RegradeRequest $regradeRequest, Enrollment $enrollment): array
+    {
+        $response['type'] = 'error';
+        $authorized = Gate::inspect('viewForStudent', [$regradeRequest, $assignment]);
+        if (!$authorized->allowed()) {
+            $response['message'] = $authorized->message();
+            return $response;
+        }
+        try {
+            $user = $request->user();
+            $role = (int)$user->role;
+            $course = $assignment->course;
+            //the same students the open grader lists for "all sections" (GradingController@index)
+            $gradable_users = $enrollment->getEnrolledUsersByRoleCourseSection($role, $course, 0);
+            if ($role === 4) {
+                $access_level_override = $assignment->graders()
+                    ->where('assignment_grader_access.user_id', $user->id)
+                    ->first();
+                if ($access_level_override && $access_level_override->pivot->access_level) {
+                    $gradable_users = $course->enrolledUsers;
+                }
+            }
+            $gradable_user_ids = $gradable_users->pluck('id')->map(function ($id) {
+                return (int)$id;
+            })->all();
+
+            $rows = DB::table('regrade_requests')
+                ->join('assignment_question', function ($join) {
+                    $join->on('assignment_question.assignment_id', '=', 'regrade_requests.assignment_id')
+                        ->on('assignment_question.question_id', '=', 'regrade_requests.question_id');
+                })
+                ->join('users as students', 'regrade_requests.user_id', '=', 'students.id')
+                ->where('regrade_requests.assignment_id', $assignment->id)
+                ->where('regrade_requests.status', RegradeRequest::OPEN)
+                ->whereIn('regrade_requests.user_id', $gradable_user_ids)
+                ->select('regrade_requests.id',
+                    'regrade_requests.question_id',
+                    'regrade_requests.user_id',
+                    'regrade_requests.message',
+                    'regrade_requests.created_at',
+                    'assignment_question.order as question_number',
+                    'students.first_name',
+                    'students.last_name')
+                ->orderBy('assignment_question.order')
+                ->orderBy('regrade_requests.created_at')
+                ->get();
+
+            $hide_names = $role === 4 && !$assignment->graders_can_see_student_names;
+            $stand_in_names = $hide_names && $rows->isNotEmpty()
+                ? StudentAnonymizer::names($assignment->id, $rows->pluck('user_id')->all())
+                : [];
+            $response['open_requests'] = $rows->map(function ($row) use ($hide_names, $stand_in_names) {
+                $name = $hide_names
+                    ? $stand_in_names[(int)$row->user_id]['first_name'] . ' ' . $stand_in_names[(int)$row->user_id]['last_name']
+                    : "$row->first_name $row->last_name";
+                return ['id' => (int)$row->id,
+                    'question_id' => (int)$row->question_id,
+                    'question_number' => (int)$row->question_number,
+                    'student_user_id' => (int)$row->user_id,
+                    'student_name' => $name,
+                    'message' => $row->message,
+                    'created_at_formatted' => $this->localDate($row->created_at)];
+            })->values();
+            $response['type'] = 'success';
+        } catch (Exception $e) {
+            $h = new Handler(app());
+            $h->report($e);
+            $response['message'] = "There was an error getting the open requests.  Please try again or contact us for assistance.";
         }
         return $response;
     }

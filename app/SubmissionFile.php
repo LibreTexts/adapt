@@ -253,7 +253,8 @@ class SubmissionFile extends Model
                 if ($submission && in_array($assignment->late_policy, ['marked late', 'deduction'])) {
                     $late_file_submission = $this->isLateSubmissionGivenExtensionForMarkedLatePolicy($extension, $assign_to_timings_by_user[$user->id]->due, $date_submitted);
                     if ($late_file_submission) {
-                        $late_penalty_percent = $Submission->latePenaltyPercentGivenUserId($user->id, $assignment, Carbon::parse($date_submitted));
+                        //the due date is already here: no query per student
+                        $late_penalty_percent = $Submission->latePenaltyPercentGivenDue($assignment, $assign_to_timings_by_user[$user->id]->due, Carbon::parse($date_submitted));
                     }
                 }
 

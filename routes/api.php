@@ -670,6 +670,7 @@ Route::group(['middleware' => ['auth:api', 'analytics','rate.limit.by.user']], f
     Route::get('/regrade-requests/mine/assignment/{assignment}/question/{question}', 'RegradeRequestController@mineForQuestion');
     Route::get('/regrade-requests/assignment/{assignment}/question/{question}/student/{student}', 'RegradeRequestController@forStudent');
     Route::get('/regrade-requests/assignment/{assignment}/open-counts', 'RegradeRequestController@openCountsByQuestion');
+    Route::get('/regrade-requests/assignment/{assignment}/open', 'RegradeRequestController@openForAssignment');
     Route::patch('/regrade-requests/{regradeRequest}/resolve', 'RegradeRequestController@resolve');
     Route::patch('/regrade-requests/{regradeRequest}/reopen', 'RegradeRequestController@reopen');
     Route::delete('/submission-score-overrides/{assignment}/{question}/{studentUser}', 'SubmissionScoreOverrideController@destroy');

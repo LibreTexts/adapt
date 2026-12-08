@@ -1425,6 +1425,22 @@ class Submission extends Model
     }
 
     /**
+     * latePenaltyPercentGivenUserId when the student's due date is already known, so it needs no query
+     * (the open grader works out every student's penalty at once)
+     *
+     * @param Assignment $assignment
+     * @param string $due
+     * @param Carbon $submitted_at
+     * @return float|int|mixed
+     */
+    function latePenaltyPercentGivenDue(Assignment $assignment, string $due, Carbon $submitted_at)
+    {
+        return $assignment->late_policy === 'deduction'
+            ? $this->_computeLatePercent($assignment, Carbon::parse($due), $submitted_at)
+            : 0;
+    }
+
+    /**
      * @param Assignment $assignment
      * @param Carbon $now
      * @param null $user_id
