@@ -639,20 +639,26 @@ class GradingController extends Controller
                 ? $question->formatQtiJson('answer_json', $question->qti_json, [], true)
                 : '';
 
+            //The queries below are made once for the whole class rather than once per student: the open grader's
+            //list of students was too slow when every query was a round trip (a database over a tunnel, say).
             if (!in_array($question->technology, ['text', 'h5p'])) {
+                $new_seeds = [];
                 foreach ($enrolled_users as $user) {
                     if (!in_array($user->id, $user_ids_with_seeds)) {
                         $seed = $this->createSeedByTechnologyAssignmentAndQuestion($assignment, $question);
-                        DB::table('seeds')->insert([
+                        $new_seeds[] = [
                             'assignment_id' => $assignment->id,
                             'question_id' => $question->id,
                             'user_id' => $user->id,
                             'seed' => $seed,
                             'created_at' => Carbon::now(),
                             'updated_at' => Carbon::now()
-                        ]);
-
+                        ];
                     }
+                }
+                //a seed another grader (or the student) saved a moment ago is kept: each student's seed is read back below
+                foreach (array_chunk($new_seeds, 500) as $new_seeds_chunk) {
+                    DB::table('seeds')->insertOrIgnore($new_seeds_chunk);
                 }
             }
 
@@ -669,6 +675,19 @@ class GradingController extends Controller
             foreach ($seeds as $seed) {
                 $seeds_by_user_id[$seed->user_id] = $seed->seed;
             }
+
+            //same as Submission::getHintPenalty, for everyone at once
+            $user_ids_who_viewed_hints = $assignment->hint_penalty
+                ? DB::table('shown_hints')
+                    ->where('assignment_id', $assignment->id)
+                    ->where('question_id', $question->id)
+                    ->pluck('user_id')
+                    ->map(function ($user_id) {
+                        return (int)$user_id;
+                    })
+                    ->flip()
+                    ->all()
+                : [];
 
             $extensions = DB::table('extensions')->where('assignment_id', $assignment->id)->get();
             foreach ($extensions as $extension) {
@@ -697,10 +716,14 @@ class GradingController extends Controller
                     $needs_review_count++;
                 }
             }
-            $discussions_by_user_id = $discussion->getByAssignmentQuestionMediaUploadId($assignment, $question, 0)['discussions_by_user_id'];
-            $discussions = $discussion->getByAssignmentQuestionMediaUploadId($assignment, $question, 0)['discussions'];
+            $discussions_info = $discussion->getByAssignmentQuestionMediaUploadId($assignment, $question, 0);
+            $discussions_by_user_id = $discussions_info['discussions_by_user_id'];
+            $discussions = $discussions_info['discussions'];
+            //each student gets a fresh copy: something was happening with webwork in that the question was changing on
+            //each iteration (this used to reload it from the database for every student)
+            $unchanged_question = Question::find($question->id);
             foreach ($enrolled_users as $user) {
-                $question = Question::find($question->id);//something was happening with webwork in that the question was changing on each iteration
+                $question = clone $unchanged_question;
                 $seed = $seeds_by_user_id[$user->id] ?? '';
                 $return_student_info = ($submission_files_by_user[$user->id]['submission_status'] === $gradeView || $gradeView === 'allStudents');
 
@@ -718,7 +741,7 @@ class GradingController extends Controller
                         $sessionJWT = $decoded_submission['sessionJWT'];
                     }
 
-                    $hint_penalty_percent = $Submission->getHintPenalty($submission->user_id, $assignment, $submission->question_id);
+                    $hint_penalty_percent = isset($user_ids_who_viewed_hints[(int)$submission->user_id]) ? $assignment->hint_penalty : 0;
                     $num_deductions_to_apply = $submission->submission_count - 1;
                     $number_of_attempts_penalty_percent = $num_deductions_to_apply * $assignment->number_of_allowed_attempts_penalty;
 
@@ -726,7 +749,7 @@ class GradingController extends Controller
                         $extension = $extensions_by_user_id[$user->id] ?? null;
                         $late_file_submission = $this->isLateSubmissionGivenExtensionForMarkedLatePolicy($extension, $assign_to_timings_by_user[$user->id]->due, $submission->updated_at);
                         if ($late_file_submission) {
-                            $late_penalty_percent = $Submission->latePenaltyPercentGivenUserId($user->id, $assignment, Carbon::parse($submission->updated_at));
+                            $late_penalty_percent = $Submission->latePenaltyPercentGivenDue($assignment, $assign_to_timings_by_user[$user->id]->due, Carbon::parse($submission->updated_at));
                         }
                     }
                 }
