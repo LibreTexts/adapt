@@ -1309,7 +1309,9 @@
                               >
                                 View Scanned Image
                               </b-button>
-                              <QtiJsonQuestionViewer :key="`qti-json-${currentStudentPage}`"
+                              <!-- keyed by question as well as student: the viewer reads its question once, when it's made,
+                                   so going to another question and back on the same student showed the other question -->
+                              <QtiJsonQuestionViewer :key="`qti-json-${questionView}-${grading[currentStudentPage - 1].student.user_id}`"
                                                      :qti-json="grading[currentStudentPage - 1]['qti_json']"
                                                      :show-qti-answer="true"
                                                      :show-submit="false"
@@ -1320,7 +1322,7 @@
 
                             <div v-if="grading[currentStudentPage - 1]['technology_iframe']">
                               <iframe
-                                :key="`technology-iframe-${currentStudentPage}`"
+                                :key="`technology-iframe-${questionView}-${grading[currentStudentPage - 1].student.user_id}`"
                                 v-resize="{ log: false }"
                                 aria-label="auto_graded_submission_text"
                                 width="100%"

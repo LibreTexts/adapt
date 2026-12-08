@@ -15,6 +15,23 @@
   <script type="text/javascript"
           src="https://cdnjs.cloudflare.com/ajax/libs/iframe-resizer/4.2.11/iframeResizer.contentWindow.min.js"
   ></script>
+  <script>
+    // An iframe that loads while it's hidden (the open grader hides its page while it loads, a collapsed card hides
+    // its content) measures no height, and iframe-resizer doesn't measure again when it's shown, so the sketcher
+    // stayed a thin strip. Report the height again whenever the sketcher's size changes, including when it is first
+    // shown.
+    window.addEventListener('DOMContentLoaded', function () {
+      var sketcher = document.getElementById('sketcher')
+      if (!sketcher || !('ResizeObserver' in window)) {
+        return
+      }
+      new ResizeObserver(function () {
+        if (window.parentIFrame) {
+          window.parentIFrame.size()
+        }
+      }).observe(sketcher)
+    })
+  </script>
   <script type="module" src="https://molview.libretexts.org/api.js"></script>
   <script>
     window.addEventListener('message', receiveMessage)
