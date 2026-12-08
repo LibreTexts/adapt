@@ -1309,9 +1309,11 @@
                               >
                                 View Scanned Image
                               </b-button>
-                              <!-- keyed by question as well as student: the viewer reads its question once, when it's made,
-                                   so going to another question and back on the same student showed the other question -->
-                              <QtiJsonQuestionViewer :key="`qti-json-${questionView}-${grading[currentStudentPage - 1].student.user_id}`"
+                              <!-- The viewer reads its question once, when it's made, so it is remade whenever new grading data
+                                   arrives (gradingVersion) and for each student. Keying by the chosen question wasn't enough:
+                                   that changes as soon as a question is picked, while the previous question's data is still here,
+                                   so the new viewer read the previous question and kept it. -->
+                              <QtiJsonQuestionViewer :key="`qti-json-${gradingVersion}-${grading[currentStudentPage - 1].student.user_id}`"
                                                      :qti-json="grading[currentStudentPage - 1]['qti_json']"
                                                      :show-qti-answer="true"
                                                      :show-submit="false"
@@ -1322,7 +1324,7 @@
 
                             <div v-if="grading[currentStudentPage - 1]['technology_iframe']">
                               <iframe
-                                :key="`technology-iframe-${questionView}-${grading[currentStudentPage - 1].student.user_id}`"
+                                :key="`technology-iframe-${gradingVersion}-${grading[currentStudentPage - 1].student.user_id}`"
                                 v-resize="{ log: false }"
                                 aria-label="auto_graded_submission_text"
                                 width="100%"
@@ -2111,6 +2113,9 @@ export default {
     // editing the rubric from the Open Grader
     rubricEditPermission: { canEdit: false, message: '', hasHistory: false },
     keepStudentUserIdOnReload: null,
+    gradingLoadNumber: 0,
+    // goes up each time new grading data arrives, so views that read it once are remade
+    gradingVersion: 0,
     rubricHistory: [],
     rubricHistoryLoading: false,
     // live "the rubric changed" prompt (Centrifugo)
@@ -4474,8 +4479,17 @@ export default {
       if (['gradedDiscussions', 'ungradedDiscussions', 'needsReview'].includes(this.gradeView)) {
         gradeView = 'allStudents'
       }
+      // Each load is numbered. Switching questions (or students' view) quickly starts a new load before the last one
+      // finishes; on a slow connection the older one can finish last, and it used to win: the page showed that
+      // question's students under the question now chosen, next to the chosen question's solution. A load that a
+      // newer one has replaced now stops at its next step and leaves the page to the newer one.
+      const loadNumber = ++this.gradingLoadNumber
+      const replaced = () => loadNumber !== this.gradingLoadNumber
       try {
         const { data } = await axios.get(`/api/grading/${this.assignmentId}/${this.questionView}/${parseInt(this.sectionId)}/${gradeView}`)
+        if (replaced()) {
+          return false
+        }
         if (data.type === 'error') {
           this.$noty.error(data.message)
           this.isLoading = false
@@ -4504,6 +4518,7 @@ export default {
           }
         }
         this.grading = data.grading
+        this.gradingVersion++
         this.needsReviewCount = data.needs_review_count || 0
         if (this.gradeView === 'needsReview') {
           this.grading = this.grading.filter(item => item.needs_review)
@@ -4524,6 +4539,9 @@ export default {
         this.qtiAnswerJson = data.qti_answer_json
         if (this.isDiscussIt) {
           await this.getDiscussItRequirementInfo()
+          if (replaced()) {
+            return false
+          }
           switch (this.gradeView) {
             case ('ungradedDiscussions'):
               const studentsWhoSubmittedComments = []
@@ -4579,13 +4597,22 @@ export default {
         let questionOptions = JSON.parse(JSON.stringify(this.questionOptions))
         this.solutions = [questionOptions.find(question => +question.value === +this.questionView).solution]
         await this.changePage()
+        if (replaced()) {
+          return false
+        }
         await this.getRubricEditPermission()
+        if (replaced()) {
+          return false
+        }
         this.listenForRubricUpdates()
 
         if (showMessage) {
           this.$noty.info(data.message)
         }
       } catch (error) {
+        if (replaced()) {
+          return false
+        }
         this.$noty.error(error.message)
       }
       this.isLoading = false
