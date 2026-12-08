@@ -15,39 +15,44 @@
         still gets the email, but anyone who grades the assignment can handle it here.
       </p>
       <p>
-        Use <strong>View in Open Grader</strong> to see the student's work and change their score, then
-        <strong>Resolve</strong> the request. Your reply is emailed to the student, without your name. A student can
-        have one open request per question.
+        Use <strong>Open Grader</strong> to see the student's work and change their score. You can reply to
+        the student there or here, with a file if you need to show them something, and <strong>Resolve</strong> the
+        request when you're done. Your replies are emailed to the student, without your name.
+      </p>
+      <p>
+        Each student has one conversation per question. If they reply, or use Contact Grader again on that question,
+        it's added to the conversation and the request opens again.
       </p>
     </b-modal>
 
-    <b-modal id="modal-resolve-regrade-request"
-             :title="`Resolve: ${resolving.student_name || ''}, ${resolving.assignment_name || ''}, Question #${resolving.question_number || ''}`"
+    <b-modal id="modal-regrade-conversation"
+             :title="`${resolving.student_name || ''}, ${resolving.assignment_name || ''}, Question #${resolving.question_number || ''}`"
              size="lg"
-             @hidden="resolveReply = ''"
     >
-      <p class="mb-1 text-muted small">
-        {{ resolving.created_at_formatted }}
-      </p>
-      <!-- the message's own line breaks are kept, so no spacing around it -->
-      <blockquote class="border-left pl-3 text-muted" style="white-space: pre-wrap;">{{ resolving.message }}</blockquote>
-      <b-form-group label="Reply to the student (optional)" label-for="regrade-request-reply">
-        <b-form-textarea id="regrade-request-reply"
-                         v-model="resolveReply"
-                         rows="4"
-                         max-rows="8"
+      <div v-if="loadingConversation" class="text-center my-3">
+        <b-spinner small /> Loading the conversation...
+      </div>
+      <b-alert v-else-if="conversationError" show variant="danger">
+        {{ conversationError }}
+      </b-alert>
+      <template v-else-if="conversation">
+        <div class="small mb-2">
+          <b-badge v-if="conversation.status === 'open'" class="regrade-count">
+            Open
+          </b-badge>
+          <b-badge v-else variant="success">
+            Resolved {{ conversation.resolved_at_formatted }}<span v-if="conversation.resolved_by"> by {{ conversation.resolved_by }}</span>
+          </b-badge>
+        </div>
+        <RegradeConversation :regrade-request="conversation"
+                             :assignment-id="resolving.assignment_id"
+                             viewer="grader"
+                             @changed="conversationChanged"
         />
-      </b-form-group>
-      <p class="small text-muted mb-0">
-        The student is emailed that their request was answered, with your reply if you write one. Your name isn't
-        included.
-      </p>
+      </template>
       <template #modal-footer>
-        <b-button size="sm" @click="$bvModal.hide('modal-resolve-regrade-request')">
-          Cancel
-        </b-button>
-        <b-button size="sm" variant="primary" :disabled="saving" @click="resolve">
-          Resolve
+        <b-button size="sm" @click="$bvModal.hide('modal-regrade-conversation')">
+          Close
         </b-button>
       </template>
     </b-modal>
@@ -126,10 +131,10 @@
               <div class="regrade-request-text"
                    :class="{ 'regrade-request-text--clamped': isLong(data.item) && !expanded[data.item.id] }"
               >{{ data.item.message }}</div>
-              <div v-if="data.item.response"
+              <div v-if="data.item.message_count > 1"
                    class="small mt-1 regrade-request-text"
                    :class="{ 'regrade-request-text--clamped': isLong(data.item) && !expanded[data.item.id] }"
-              ><strong>{{ data.item.status === 'open' ? 'Earlier reply:' : 'Reply:' }}</strong> {{ data.item.response }}</div>
+              ><span class="text-muted">{{ data.item.message_count }} messages &middot; latest from {{ data.item.last_from === 'grader' ? 'a grader' : 'the student' }}, {{ data.item.last_message_at_formatted }}:</span> <template v-if="data.item.last_message">{{ data.item.last_message }}</template><span v-else-if="data.item.last_message_has_attachment" class="text-muted"><b-icon icon="paperclip" aria-hidden="true" /> a file</span></div>
               <b-button v-if="isLong(data.item)"
                         variant="link"
                         size="sm"
@@ -140,9 +145,14 @@
               </b-button>
             </template>
             <template #cell(status)="data">
-              <b-badge v-if="data.item.status === 'open'" variant="warning">
-                Open
-              </b-badge>
+              <span v-if="data.item.status === 'open'">
+                <b-badge class="regrade-count">Open</b-badge>
+                <div v-if="data.item.message_count > 1 && data.item.last_from === 'student'"
+                     class="small text-muted text-nowrap"
+                >
+                  Student replied
+                </div>
+              </span>
               <span v-else>
                 <b-badge variant="success">Resolved</b-badge>
                 <div class="small text-muted text-nowrap">
@@ -157,15 +167,15 @@
                    rel="noopener"
                    class="btn btn-sm btn-outline-primary"
                 >
-                  View in Open Grader
+                  Open Grader
                 </a>
                 <b-button v-if="data.item.status === 'open'"
                           size="sm"
                           variant="primary"
                           class="ml-1"
-                          @click="initResolve(data.item)"
+                          @click="openConversation(data.item)"
                 >
-                  Resolve
+                  Reply or resolve
                 </b-button>
                 <b-button v-else
                           size="sm"
@@ -190,9 +200,10 @@ import axios from 'axios'
 import Loading from 'vue-loading-overlay'
 import 'vue-loading-overlay/dist/vue-loading.css'
 import PageTitle from '~/components/PageTitle.vue'
+import RegradeConversation from '~/components/RegradeConversation.vue'
 
 export default {
-  components: { Loading, PageTitle },
+  components: { Loading, PageTitle, RegradeConversation },
   metaInfo () {
     return { title: 'Regrade Requests' }
   },
@@ -210,7 +221,9 @@ export default {
     ],
     assignmentFilter: 'all',
     resolving: {},
-    resolveReply: '',
+    conversation: null,
+    loadingConversation: false,
+    conversationError: '',
     expanded: {},
     saving: false,
     fields: [
@@ -253,7 +266,7 @@ export default {
   methods: {
     // long enough to shorten in the list: more than about 6 lines at the column's width
     isLong (request) {
-      const text = `${request.message || ''}\n${request.response || ''}`
+      const text = `${request.message || ''}\n${request.message_count > 1 ? request.last_message || '' : ''}`
       return text.length > 360 || text.split('\n').length > 7
     },
     async getRegradeRequests () {
@@ -270,26 +283,39 @@ export default {
         this.isLoading = false
       }
     },
-    // a reopened request starts with the reply already sent, so resolving again doesn't lose it
-    initResolve (regradeRequest) {
+    // the dashboard has each request's first and latest message; the whole conversation comes from the open grader's endpoint
+    async openConversation (regradeRequest) {
       this.resolving = regradeRequest
-      this.resolveReply = regradeRequest.response || ''
-      this.$bvModal.show('modal-resolve-regrade-request')
+      this.conversation = null
+      this.conversationError = ''
+      this.$bvModal.show('modal-regrade-conversation')
+      await this.getConversation()
     },
-    async resolve () {
-      this.saving = true
+    async getConversation () {
+      const request = this.resolving
+      this.loadingConversation = !this.conversation
       try {
-        const { data } = await axios.patch(`/api/regrade-requests/${this.resolving.id}/resolve`, { response: this.resolveReply })
-        this.$noty[data.type](data.message)
-        if (data.type === 'success') {
-          this.$bvModal.hide('modal-resolve-regrade-request')
-          await this.getRegradeRequests()
+        const { data } = await axios.get(`/api/regrade-requests/assignment/${request.assignment_id}/question/${request.question_id}/student/${request.student_user_id}`)
+        if (request !== this.resolving) {
+          return
+        }
+        if (data.type !== 'success') {
+          this.conversationError = data.message
+          return
+        }
+        this.conversation = data.regrade_requests.find(one => one.id === request.id) || null
+        if (!this.conversation) {
+          this.conversationError = 'This request could not be found.  It may have been removed.'
         }
       } catch (error) {
-        this.$noty.error(error.message)
+        this.conversationError = error.message
       } finally {
-        this.saving = false
+        this.loadingConversation = false
       }
+    },
+    // the row behind the dialog shows the new status right away; the dialog keeps its own copy, so it stays put
+    async conversationChanged () {
+      await Promise.all([this.getConversation(), this.getRegradeRequests()])
     },
     async reopen (regradeRequest) {
       this.saving = true

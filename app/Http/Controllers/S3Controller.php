@@ -31,6 +31,9 @@ class S3Controller extends Controller
                 case('submitted-work'):
                     $authorized = Gate::inspect('submittedWork', [$preSignedURL, $assignment]);
                     break;
+                case('regrade-request'):
+                    $authorized = Gate::inspect('regradeRequestAttachment', [$preSignedURL, $assignment]);
+                    break;
                 case('student-roster'):
                     $authorized = Gate::inspect('studentRoster', $preSignedURL);
                     break;
@@ -85,6 +88,9 @@ class S3Controller extends Controller
             switch ($upload_file_type) {
                 case('submitted-work'):
                     $dir = 'submitted-work/' . $request->assignment_id;
+                    break;
+                case('regrade-request'):
+                    $dir = \App\RegradeRequestMessage::attachmentDir((int)$request->assignment_id);
                     break;
                 case('student-roster'):
                     $dir = 'student-rosters';
@@ -154,6 +160,9 @@ class S3Controller extends Controller
                     break;
                 case('secondary-content'):
                     $response['secondary_content_file'] = $uploaded_filename;
+                    break;
+                case('regrade-request'):
+                    $response['regrade_request_attachment'] = $uploaded_filename;
                     break;
                 case('submitted-work'):
                     $response['submitted_work'] = $uploaded_filename;

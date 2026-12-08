@@ -12,6 +12,8 @@ use \Exception;
 
 use App\Http\Requests\Send;
 use App\RegradeRequest;
+use App\RegradeRequestMessage;
+use App\Helpers\RegradeRequestMailer;
 use App\User;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Support\Facades\Auth;
@@ -65,39 +67,43 @@ class EmailController extends Controller
             return $response;
         }
         $data = $request->validated();
-        if (RegradeRequest::openRequestExists($assignment_id, $question_id, $request->user()->id)) {
-            $response['message'] = "You already have an open request for this question.  You'll get an email when your grader responds to it.";
+        $text = trim((string)($data['text'] ?? ''));
+        $attachment = $request->attachment ?: null;
+        if ($attachment && ($error = RegradeRequestMessage::attachmentError($attachment, (int)$assignment_id))) {
+            $response['message'] = $error;
             return $response;
         }
+        $attachment_filename = $attachment ? RegradeRequestMessage::cleanFilename($attachment['filename']) : null;
         try {
             DB::beginTransaction();
-            //recorded for the regrade request dashboard; the email still goes out as before
-            RegradeRequest::create([
-                'assignment_id' => $assignment_id,
-                'question_id' => $question_id,
-                'user_id' => $request->user()->id,
-                'to_user_id' => $to_user_id ?: null,
-                'subject' => $data['subject'],
-                'message' => $data['text'],
-                'status' => RegradeRequest::OPEN]);
-            $recipient = User::find($to_user_id);
-            $to_email = $recipient->email;
-            $from_name = $request->user()->first_name . ' ' . $request->user()->last_name;
+            //a student has one conversation per question: writing again adds to it, and opens it again if it was
+            //resolved. It's recorded for the regrade request dashboard; the email still goes out as before.
+            $student = $request->user();
+            $regradeRequest = RegradeRequest::conversationFor($assignment_id, $question_id, $student->id);
+            if ($regradeRequest) {
+                $regradeRequest->reopenForReply();
+                $regradeRequest->to_user_id = $to_user_id ?: $regradeRequest->to_user_id;
+                $regradeRequest->save();
+            } else {
+                $regradeRequest = RegradeRequest::create([
+                    'assignment_id' => $assignment_id,
+                    'question_id' => $question_id,
+                    'user_id' => $student->id,
+                    'to_user_id' => $to_user_id ?: null,
+                    'subject' => $data['subject'],
+                    'message' => $text,
+                    'status' => RegradeRequest::OPEN]);
+            }
+            RegradeRequestMessage::create([
+                'regrade_request_id' => $regradeRequest->id,
+                'user_id' => $student->id,
+                'author_role' => RegradeRequestMessage::STUDENT,
+                'message' => $text === '' ? null : $text,
+                'attachment_s3_key' => $attachment ? $attachment['s3_key'] : null,
+                'attachment_filename' => $attachment_filename]);
             //a grader who can't see names gets the student's stand-in name and no address to reply to;
-            //they answer with Resolve, which emails the student without the grader's name
-            $assignment = Assignment::find($assignment_id);
-            $anonymous = StudentAnonymizer::hiddenFrom($recipient, $assignment);
-            if ($anonymous) {
-                $from_name = StudentAnonymizer::fullName($assignment_id, $request->user()->id);
-            }
-            $from_email = $request->user()->email;
-            $student_user_id = Auth::user()->id;
-            if ( $request->user()->fake_student){
-                $from_email = 'fake@fake.com';
-            }
-            $link = $request->getSchemeAndHttpHost() . "/assignments/$assignment_id/grading/$question_id/$student_user_id";
-            Mail::to($to_email)
-                ->send(new ContactGrader($data['subject'], $data['text'], $from_email, $from_name, $link, $anonymous));
+            //they answer in ADAPT, which emails the student without the grader's name
+            RegradeRequestMailer::toGrader($regradeRequest, $student, $data['subject'], $text, $request->getSchemeAndHttpHost(), $attachment_filename);
             DB::commit();
             $response['type'] = 'success';
             $response['message'] = 'Thank you for your message!  Please expect a response within 1 business day.';

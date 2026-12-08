@@ -14,7 +14,7 @@ a.nav-link.invalid-question-editor-tab-title[role="tab"] {
 
 
 
-a:not(.vbst-item,.alert-link,.text-muted,#skip-link, .active-node, .link-outline-primary-btn, .question-editor-tab-title,.invalid-question-editor-tab-title), .homepage-subtitle, .register-with-adapt { //exclude the links from the typeahead, alerts, icons
+a:not(.vbst-item,.alert-link,.text-muted,#skip-link, .active-node, .link-outline-primary-btn, .question-editor-tab-title,.invalid-question-editor-tab-title,.regrade-count), .homepage-subtitle, .register-with-adapt { //exclude the links from the typeahead, alerts, icons
   color: #0058E6 !important;
 }
 
@@ -532,4 +532,23 @@ mjx-assistive-mml {
   max-height: 60vh !important;
   overflow-y: auto !important;
   overflow-x: hidden;
+}
+
+/* regrade requests that are open: how many (on the Regrade Requests button and next to each assignment's name)
+   and each one's status (Open for graders, Waiting for a reply for students), all in the same blue */
+.badge.regrade-count {
+  background-color: #0058E6 !important;
+  color: white !important;
+  font-weight: 600;
+}
+
+a.badge.regrade-count:hover, a.badge.regrade-count:focus {
+  background-color: #0046B8 !important;
+  text-decoration: none;
+}
+
+/* on the outline button, which turns blue when hovered */
+.btn:hover .badge.regrade-count, .btn:focus .badge.regrade-count {
+  background-color: white !important;
+  color: #0058E6 !important;
 }

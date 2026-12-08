@@ -8,16 +8,17 @@ use App\Assignment;
 use App\Course;
 use App\Enrollment;
 use App\Exceptions\Handler;
-use App\Mail\RegradeRequestResolved;
+use App\Helpers\RegradeRequestMailer;
 use App\Question;
 use App\RegradeRequest;
+use App\RegradeRequestMessage;
 use App\Traits\DateFormatter;
 use App\User;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 
 class RegradeRequestController extends Controller
 {
@@ -85,8 +86,27 @@ class RegradeRequestController extends Controller
                     $stand_in_names[$assignment_id] = StudentAnonymizer::names($assignment_id, $assignment_rows->pluck('user_id')->toArray());
                 }
             }
+            //how long each conversation is and who wrote last, so the dashboard can show replies waiting
+            $latest = [];
+            if ($rows->count()) {
+                $counts = DB::table('regrade_request_messages')
+                    ->whereIn('regrade_request_id', $rows->pluck('id'))
+                    ->groupBy('regrade_request_id')
+                    ->select('regrade_request_id', DB::raw('COUNT(*) AS message_count'), DB::raw('MAX(id) AS last_id'))
+                    ->get()
+                    ->keyBy('regrade_request_id');
+                $last_messages = DB::table('regrade_request_messages')
+                    ->whereIn('id', $counts->pluck('last_id'))
+                    ->get()
+                    ->keyBy('regrade_request_id');
+                foreach ($counts as $regrade_request_id => $count) {
+                    $latest[$regrade_request_id] = ['message_count' => (int)$count->message_count,
+                        'last_message' => $last_messages[$regrade_request_id] ?? null];
+                }
+            }
             $regrade_requests = [];
             foreach ($rows as $regrade_request) {
+                $last_message = $latest[$regrade_request->id]['last_message'] ?? null;
                 $hide_name = $is_grader && !$regrade_request->graders_can_see_student_names;
                 $regrade_requests[] = [
                     'id' => $regrade_request->id,
@@ -109,6 +129,11 @@ class RegradeRequestController extends Controller
                     'resolved_at_formatted' => $this->localDate($regrade_request->resolved_at),
                     'created_at' => $regrade_request->created_at,
                     'created_at_formatted' => $this->localDate($regrade_request->created_at),
+                    'message_count' => $latest[$regrade_request->id]['message_count'] ?? 1,
+                    'last_from' => $last_message ? $last_message->author_role : RegradeRequestMessage::STUDENT,
+                    'last_message' => $last_message ? $last_message->message : $regrade_request->message,
+                    'last_message_has_attachment' => $last_message && $last_message->attachment_s3_key,
+                    'last_message_at_formatted' => $this->localDate($last_message ? $last_message->created_at : $regrade_request->created_at),
                     'open_grader_url' => "/assignments/$regrade_request->assignment_id/grading/$regrade_request->question_id/$regrade_request->user_id"
                 ];
             }
@@ -146,30 +171,19 @@ class RegradeRequestController extends Controller
         try {
             DB::beginTransaction();
             $reply = trim((string)$request->response);
+            if ($reply !== '') {
+                RegradeRequestMessage::create([
+                    'regrade_request_id' => $regradeRequest->id,
+                    'user_id' => $request->user()->id,
+                    'author_role' => RegradeRequestMessage::GRADER,
+                    'message' => $reply]);
+                $regradeRequest->response = $reply;
+            }
             $regradeRequest->status = RegradeRequest::RESOLVED;
-            $regradeRequest->response = $reply === '' ? null : $reply;
             $regradeRequest->resolved_by_user_id = $request->user()->id;
             $regradeRequest->resolved_at = now();
             $regradeRequest->save();
-
-            $student = User::find($regradeRequest->user_id);
-            $assignment = Assignment::find($regradeRequest->assignment_id);
-            $question_number = (int)DB::table('assignment_question')
-                ->where('assignment_id', $assignment->id)
-                ->where('question_id', $regradeRequest->question_id)
-                ->value('order');
-            if ($student && $student->email && !$student->fake_student) {
-                // LMS students reach ADAPT through their LMS (usually without an ADAPT password), so no link for them
-                $link = $assignment->course->lms
-                    ? ''
-                    : $request->getSchemeAndHttpHost() . "/assignments/$assignment->id/questions/view/$regradeRequest->question_id";
-                Mail::to($student->email)->queue(new RegradeRequestResolved(
-                    $student->first_name,
-                    $assignment->name,
-                    $question_number,
-                    (string)$regradeRequest->response,
-                    $link));
-            }
+            RegradeRequestMailer::toStudent($regradeRequest, $reply, true, false, $request->getSchemeAndHttpHost());
             DB::commit();
             $response['type'] = 'success';
             $response['message'] = 'The request has been resolved and the student has been emailed.';
@@ -312,9 +326,15 @@ class RegradeRequestController extends Controller
                 ->orderBy('regrade_requests.created_at', 'desc')
                 ->orderBy('regrade_requests.id', 'desc')
                 ->get();
+            $student_name = StudentAnonymizer::hiddenFrom(request()->user(), $assignment)
+                ? StudentAnonymizer::fullName($assignment->id, $student->id)
+                : $student->first_name . ' ' . $student->last_name;
+            $threads = $this->threads($requests->pluck('id')->all(),
+                array_fill_keys($requests->pluck('id')->all(), $student_name));
             foreach ($requests as $one_request) {
                 $one_request->created_at_formatted = $this->localDate($one_request->created_at);
                 $one_request->resolved_at_formatted = $this->localDate($one_request->resolved_at);
+                $one_request->messages = $threads[$one_request->id];
             }
             $response['regrade_requests'] = $requests;
             $response['type'] = 'success';
@@ -456,6 +476,185 @@ class RegradeRequestController extends Controller
     }
 
     /**
+     * Adds a message to a conversation, with an optional file.
+     *
+     * From the student: opens the conversation again if it was resolved, and emails the grader.
+     * From someone who can grade the assignment: emails the student, without the grader's name. With resolve, it also
+     * resolves the request; otherwise it stays as it is.
+     *
+     * @param Request $request
+     * @param RegradeRequest $regradeRequest
+     * @return array
+     * @throws Exception
+     */
+    public function reply(Request $request, RegradeRequest $regradeRequest): array
+    {
+        $response['type'] = 'error';
+        $authorized = Gate::inspect('reply', $regradeRequest);
+        if (!$authorized->allowed()) {
+            $response['message'] = $authorized->message();
+            return $response;
+        }
+        $request->validate([
+            'message' => 'nullable|string|max:5000',
+            'attachment' => 'nullable|array',
+            'attachment.s3_key' => 'required_with:attachment|string|max:255',
+            'attachment.filename' => 'required_with:attachment|string|max:255',
+            'resolve' => 'nullable|boolean']);
+        $user = $request->user();
+        $text = trim((string)$request->message);
+        $attachment = $request->attachment ?: null;
+        if ($text === '' && !$attachment) {
+            $response['message'] = 'Please write a message or attach a file.';
+            return $response;
+        }
+        if ($attachment && ($error = RegradeRequestMessage::attachmentError($attachment, $regradeRequest->assignment_id))) {
+            $response['message'] = $error;
+            return $response;
+        }
+        $from_student = (int)$user->id === (int)$regradeRequest->user_id;
+        if ($from_student
+            && $regradeRequest->status === RegradeRequest::RESOLVED
+            && RegradeRequest::openRequestExists($regradeRequest->assignment_id, $regradeRequest->question_id, $regradeRequest->user_id)) {
+            //only possible with requests from before conversations: the student replies in the open one
+            $response['message'] = 'You have a newer conversation about this question.  Please reply there.';
+            return $response;
+        }
+        try {
+            DB::beginTransaction();
+            $attachment_filename = $attachment ? RegradeRequestMessage::cleanFilename($attachment['filename']) : null;
+            //a student who wrote last and hasn't heard back is adding to their message, not replying
+            $adding = $from_student && RegradeRequestMessage::where('regrade_request_id', $regradeRequest->id)
+                    ->orderBy('created_at', 'desc')->orderBy('id', 'desc')
+                    ->value('author_role') !== RegradeRequestMessage::GRADER;
+            RegradeRequestMessage::create([
+                'regrade_request_id' => $regradeRequest->id,
+                'user_id' => $user->id,
+                'author_role' => $from_student ? RegradeRequestMessage::STUDENT : RegradeRequestMessage::GRADER,
+                'message' => $text === '' ? null : $text,
+                'attachment_s3_key' => $attachment ? $attachment['s3_key'] : null,
+                'attachment_filename' => $attachment_filename]);
+            if ($from_student) {
+                $reopened = $regradeRequest->status === RegradeRequest::RESOLVED;
+                $regradeRequest->reopenForReply();
+                $regradeRequest->save();
+                RegradeRequestMailer::toGrader($regradeRequest,
+                    $user,
+                    'Re: ' . $regradeRequest->subject,
+                    $text,
+                    $request->getSchemeAndHttpHost(),
+                    $attachment_filename);
+                $what = $adding ? 'message' : 'reply';
+                $response['message'] = $reopened
+                    ? "Your $what has been sent to your grader, and your request is open again."
+                    : "Your $what has been sent to your grader.";
+            } else {
+                if ($text !== '') {
+                    $regradeRequest->response = $text;
+                }
+                $resolving = $request->resolve && $regradeRequest->status === RegradeRequest::OPEN;
+                if ($resolving) {
+                    $regradeRequest->status = RegradeRequest::RESOLVED;
+                    $regradeRequest->resolved_by_user_id = $user->id;
+                    $regradeRequest->resolved_at = now();
+                }
+                $regradeRequest->save();
+                RegradeRequestMailer::toStudent($regradeRequest, $text, $resolving, (bool)$attachment, $request->getSchemeAndHttpHost());
+                $response['message'] = $resolving
+                    ? 'Your reply has been sent and the request has been resolved.'
+                    : 'Your reply has been sent to the student.';
+            }
+            DB::commit();
+            $response['type'] = 'success';
+        } catch (Exception $e) {
+            DB::rollback();
+            $h = new Handler(app());
+            $h->report($e);
+            $response['message'] = "There was an error sending your reply.  Please try again or contact us for assistance.";
+        }
+        return $response;
+    }
+
+    /**
+     * A short-lived link to a file in a conversation, for the student or anyone who can grade the assignment.
+     *
+     * @param RegradeRequestMessage $regradeRequestMessage
+     * @return array
+     * @throws Exception
+     */
+    public function attachment(RegradeRequestMessage $regradeRequestMessage): array
+    {
+        $response['type'] = 'error';
+        $authorized = Gate::inspect('viewAttachment', $regradeRequestMessage->regradeRequest);
+        if (!$authorized->allowed()) {
+            $response['message'] = $authorized->message();
+            return $response;
+        }
+        if (!$regradeRequestMessage->attachment_s3_key) {
+            $response['message'] = 'This message has no file.';
+            return $response;
+        }
+        try {
+            $response['url'] = Storage::disk('s3')->temporaryUrl(
+                $regradeRequestMessage->attachment_s3_key,
+                now()->addMinutes(30),
+                ['ResponseContentDisposition' => RegradeRequestMessage::contentDisposition($regradeRequestMessage->attachment_filename)]);
+            $response['type'] = 'success';
+        } catch (Exception $e) {
+            $h = new Handler(app());
+            $h->report($e);
+            $response['message'] = "There was an error opening the file.  Please try again or contact us for assistance.";
+        }
+        return $response;
+    }
+
+    /**
+     * The messages of each conversation, oldest first, keyed by request id.
+     *
+     * Students see "You" and "Your grader". People who grade see the student's name (or the open grader's stand-in name
+     * when they can't see names) and the grader's name.
+     *
+     * @param array $regrade_request_ids
+     * @param array $student_names request id => what to call the student, for people who grade; empty for the student
+     * @return array
+     */
+    private function threads(array $regrade_request_ids, array $student_names = []): array
+    {
+        $for_student = !$student_names;
+        $threads = array_fill_keys($regrade_request_ids, []);
+        if (!$regrade_request_ids) {
+            return $threads;
+        }
+        $messages = DB::table('regrade_request_messages')
+            ->leftJoin('users', 'regrade_request_messages.user_id', '=', 'users.id')
+            ->whereIn('regrade_request_id', $regrade_request_ids)
+            ->select('regrade_request_messages.*',
+                DB::raw("CONCAT(users.first_name, ' ', users.last_name) AS author_name"))
+            ->orderBy('regrade_request_messages.created_at')
+            ->orderBy('regrade_request_messages.id')
+            ->get();
+        foreach ($messages as $message) {
+            $from_student = $message->author_role === RegradeRequestMessage::STUDENT;
+            if ($for_student) {
+                $author = $from_student ? 'You' : 'Your grader';
+            } else {
+                $author = $from_student
+                    ? ($student_names[$message->regrade_request_id] ?? 'Student')
+                    : ($message->author_name ?: 'Grader');
+            }
+            $threads[$message->regrade_request_id][] = [
+                'id' => $message->id,
+                'author_role' => $message->author_role,
+                'author' => $author,
+                'message' => $message->message,
+                'attachment_filename' => $message->attachment_s3_key ? $message->attachment_filename : null,
+                'created_at' => $message->created_at,
+                'created_at_formatted' => $this->localDate($message->created_at)];
+        }
+        return $threads;
+    }
+
+    /**
      * A student's requests in a course (or for one question), newest first, without who resolved them.
      */
     private function studentRequests(int $user_id, int $course_id, ?int $assignment_id = null, ?int $question_id = null)
@@ -487,7 +686,9 @@ class RegradeRequestController extends Controller
             ->orderBy('regrade_requests.created_at', 'desc')
             ->orderBy('regrade_requests.id', 'desc')
             ->get();
+        $threads = $this->threads($requests->pluck('id')->all());
         foreach ($requests as $one_request) {
+            $one_request->messages = $threads[$one_request->id];
             $one_request->question_url = "/assignments/$one_request->assignment_id/questions/view/$one_request->question_id";
             $one_request->created_at_formatted = $this->localDate($one_request->created_at);
             $one_request->resolved_at_formatted = $this->localDate($one_request->resolved_at);

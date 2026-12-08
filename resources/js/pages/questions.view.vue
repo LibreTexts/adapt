@@ -3765,7 +3765,7 @@
                       </b-button>
                     </span>
                   </div>
-                  <!-- the student's messages to their grader about this question (LMS students only see this page) -->
+                  <!-- the student's conversations with their grader about this question, where they can reply (LMS students only see this page) -->
                   <b-card v-if="questionMessages.length && !blockedPendingTimerStart"
                           class="mt-2 mb-2 question-messages"
                           header-html="<h2 class=&quot;h7 mb-0&quot;>Messages to Grader</h2>"
@@ -3774,21 +3774,19 @@
                          :key="`question-message-${message.id}`"
                          :class="{ 'border-top pt-2 mt-2': index > 0 }"
                     >
-                      <div class="small text-muted">
-                        Sent {{ message.created_at_formatted }}
-                        <b-badge v-if="message.status === 'open'" variant="warning" class="ml-1">
+                      <div class="small mb-1">
+                        <b-badge v-if="message.status === 'open'" class="regrade-count">
                           Waiting for a reply
                         </b-badge>
-                        <b-badge v-else variant="success" class="ml-1">
+                        <b-badge v-else variant="success">
                           Answered {{ message.resolved_at_formatted }}
                         </b-badge>
                       </div>
-                      <div class="question-message-text">{{ message.message }}</div>
-                      <!-- a reopened message keeps the reply already sent -->
-                      <div v-if="message.response" class="mt-1">
-                        <strong>{{ message.status === 'open' ? 'Earlier reply:' : 'Reply:' }}</strong>
-                        <span class="question-message-text">{{ message.response }}</span>
-                      </div>
+                      <RegradeConversation :regrade-request="message"
+                                           :assignment-id="assignmentId"
+                                           viewer="student"
+                                           @changed="getQuestionMessages"
+                      />
                     </div>
                   </b-card>
                   <div>
@@ -4130,6 +4128,7 @@ import { handleFixCKEditorWithPasteWarning } from '../helpers/ckeditor'
 import ForgeSettings from '../components/ForgeSettings.vue'
 import ForgeDueDates from '../components/ForgeDueDates.vue'
 import HintModal from '../components/HintModal.vue'
+import RegradeConversation from '../components/RegradeConversation.vue'
 
 Vue.prototype.$http = axios // needed for the audio player
 
@@ -4140,6 +4139,7 @@ export default {
   middleware: 'auth',
   layout: window.config.clickerApp ? 'blank' : 'default',
   components: {
+    RegradeConversation,
     HintModal,
     ForgeDueDates,
     ForgeSettings,
@@ -4713,6 +4713,7 @@ export default {
   },
   watch: {
     questionMessagesKey: function () {
+      this.questionMessages = []
       this.getQuestionMessages()
     },
     openEndedSubmissionType: function (newVal, oldVal) {
@@ -7228,9 +7229,10 @@ export default {
 
     // only a convenience, so errors just leave it empty
     async getQuestionMessages () {
+      // a reply reloads the same question's messages in place, so the card doesn't disappear and come back
       const key = this.questionMessagesKey
-      this.questionMessages = []
       if (!key) {
+        this.questionMessages = []
         return
       }
       const questionId = this.questions[this.currentPage - 1].id
@@ -8246,9 +8248,6 @@ export default {
 /* below the floated Contact Grader button, not beside it */
 .question-messages {
   clear: both;
-}
-.question-message-text {
-  white-space: pre-wrap;
 }
 .radio-wrapper {
   display: flex;

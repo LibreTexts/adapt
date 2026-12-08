@@ -14,6 +14,24 @@ class PreSignedURLPolicy
     use HandlesAuthorization;
 
     /**
+     * A file for a regrade request conversation: from a student in the course or someone who can grade the assignment.
+     *
+     * @param User $user
+     * @param PreSignedURL $preSignedURL
+     * @param Assignment|null $assignment
+     * @return Response
+     */
+    public function regradeRequestAttachment(User $user, PreSignedURL $preSignedURL, ?Assignment $assignment): Response
+    {
+        $authorized = $assignment
+            && ($assignment->course->enrollments->contains('user_id', $user->id)
+                || \App\Helpers\RubricEditPermission::canGradeAssignment($user, $assignment));
+        return $authorized
+            ? Response::allow()
+            : Response::deny('You are not allowed to attach a file to a message about this assignment.');
+    }
+
+    /**
      * @param User $user
      * @return Response
      */

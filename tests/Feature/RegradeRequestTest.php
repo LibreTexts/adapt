@@ -116,27 +116,34 @@ class RegradeRequestTest extends TestCase
     }
 
     #[Test]
-    public function a_student_can_have_only_one_open_request_per_question()
+    public function writing_again_about_the_same_question_adds_to_the_conversation()
     {
         $this->contactGrader()->assertJson(['type' => 'success']);
         $this->contactGrader()->assertJson([
-            'type' => 'error',
-            'message' => "You already have an open request for this question.  You'll get an email when your grader responds to it."]);
+            'type' => 'success',
+            'message' => 'Thank you for your message!  Please expect a response within 1 business day.']);
         $this->assertCount(1, $this->requests());
-        Mail::assertSent(ContactGrader::class, 1);
+        $this->assertEquals(2, DB::table('regrade_request_messages')->count());
+        Mail::assertSent(ContactGrader::class, 2);
 
-        //another question is fine
+        //another question starts its own conversation
         $this->contactGrader($this->question_2)->assertJson(['type' => 'success']);
         $this->assertCount(2, $this->requests());
     }
 
     #[Test]
-    public function once_a_request_is_resolved_the_student_can_send_another()
+    public function writing_again_after_a_request_is_resolved_opens_it_again()
     {
+        $id = $this->sentRequestId();
+        $this->resolve($this->grader, $id, 'Added 2 points.');
         $this->contactGrader()->assertJson(['type' => 'success']);
-        DB::table('regrade_requests')->update(['status' => 'resolved', 'resolved_at' => now()]);
-        $this->contactGrader()->assertJson(['type' => 'success']);
-        $this->assertCount(2, $this->requests());
+        $this->assertCount(1, $this->requests());
+        $request = $this->requests()->first();
+        $this->assertEquals('open', $request->status);
+        $this->assertNull($request->resolved_at);
+        $this->assertNull($request->resolved_by_user_id);
+        $this->assertEquals(['student', 'grader', 'student'],
+            DB::table('regrade_request_messages')->orderBy('id')->pluck('author_role')->all());
     }
 
     #[Test]
@@ -441,13 +448,41 @@ class RegradeRequestTest extends TestCase
     }
 
     #[Test]
-    public function a_request_cannot_be_reopened_if_the_student_has_sent_a_new_one()
+    public function a_request_cannot_be_reopened_if_the_student_has_another_open_one_from_before_conversations()
     {
         $id = $this->sentRequestId();
         $this->resolve($this->grader, $id);
-        $this->contactGrader()->assertJson(['type' => 'success']);
+        $this->legacyRequest('open');
         $this->actingAs($this->instructor)->patchJson("/api/regrade-requests/$id/reopen")
             ->assertJson(['type' => 'error', 'message' => 'The student already has another open request for this question.']);
+    }
+
+    /**
+     * A second request about the same question, as Contact Grader made them before conversations.
+     */
+    private function legacyRequest(string $status, ?string $response = null): int
+    {
+        $id = DB::table('regrade_requests')->insertGetId([
+            'assignment_id' => $this->assignment->id,
+            'question_id' => $this->question->id,
+            'user_id' => $this->student->id,
+            'to_user_id' => $this->grader->id,
+            'subject' => 'Chem 110B Chapter 6, Question #1',
+            'message' => 'An older message.',
+            'status' => $status,
+            'response' => $response,
+            'resolved_by_user_id' => $status === 'resolved' ? $this->grader->id : null,
+            'resolved_at' => $status === 'resolved' ? now()->subDay() : null,
+            'created_at' => now()->subDays(2),
+            'updated_at' => now()->subDays(2)]);
+        DB::table('regrade_request_messages')->insert([
+            'regrade_request_id' => $id,
+            'user_id' => $this->student->id,
+            'author_role' => 'student',
+            'message' => 'An older message.',
+            'created_at' => now()->subDays(2),
+            'updated_at' => now()->subDays(2)]);
+        return $id;
     }
 
     #[Test]
@@ -547,8 +582,9 @@ class RegradeRequestTest extends TestCase
     #[Test]
     public function in_the_open_grader_a_grader_sees_the_students_messages_about_that_question_and_who_resolved_them()
     {
-        $id = $this->sentRequestId();
-        $this->resolve($this->grader, $id, 'Added 2 points.');
+        //two requests about the question, as Contact Grader made them before conversations; writing again adds to the open one
+        $this->legacyRequest('resolved', 'Added 2 points.');
+        $this->legacyRequest('open');
         $this->contactGrader()->assertJson(['type' => 'success']);
         $this->contactGrader($this->question_2);
 
@@ -719,9 +755,10 @@ class RegradeRequestTest extends TestCase
     #[Test]
     public function on_a_question_page_a_student_sees_only_their_messages_about_that_question()
     {
-        $id = $this->sentRequestId();
+        //two requests about the question, as Contact Grader made them before conversations; writing again adds to the open one
+        $this->legacyRequest('resolved', 'Added 2 points.');
+        $this->legacyRequest('open');
         $this->contactGrader($this->question_2);
-        $this->resolve($this->grader, $id, 'Added 2 points.');
         $this->contactGrader()->assertJson(['type' => 'success']);
 
         $messages = $this->mineForQuestion($this->student)->assertJson(['type' => 'success'])->json('regrade_requests');

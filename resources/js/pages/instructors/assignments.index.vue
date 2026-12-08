@@ -53,7 +53,7 @@
                     @click="$router.push(`/courses/${courseId}/regrade-requests`)"
           >
             Regrade Requests
-            <b-badge v-if="openRegradeRequestCount" variant="danger" class="ml-1">
+            <b-badge v-if="openRegradeRequestCount" pill class="ml-1 regrade-count">
               {{ openRegradeRequestCount }}
             </b-badge>
           </b-button>
@@ -1758,7 +1758,7 @@
               <!-- open regrade requests for this assignment; opens the dashboard filtered to it -->
               <router-link v-if="openRegradeRequestsByAssignment[assignment.id]"
                            :to="{ name: 'regrade_requests.index', params: { courseId }, query: { assignment: assignment.id } }"
-                           class="badge badge-warning ml-1"
+                           class="badge badge-pill regrade-count ml-1"
                            :aria-label="`${openRegradeRequestsByAssignment[assignment.id]} open regrade ${openRegradeRequestsByAssignment[assignment.id] === 1 ? 'request' : 'requests'} for ${assignment.name}`"
               >
                 {{ openRegradeRequestsByAssignment[assignment.id] }} open

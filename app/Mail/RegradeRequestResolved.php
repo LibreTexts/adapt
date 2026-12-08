@@ -7,8 +7,8 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Queue\SerializesModels;
 
 /**
- * Sent to a student when their regrade request is resolved, with the reply if there is
- * one. Like Gradescope, it doesn't say who resolved it.
+ * Sent to a student when their grader replies to their message or resolves it, with the reply if there is one.
+ * Like Gradescope, it doesn't say who replied.
  */
 class RegradeRequestResolved extends Mailable
 {
@@ -22,13 +22,19 @@ class RegradeRequestResolved extends Mailable
     public $question_number;
     public $reply;
     public $link;
+    public $resolved;
+    public $has_attachment;
 
     public function __construct(string $student_first_name,
                                 string $assignment_name,
                                 int    $question_number,
                                 string $reply,
-                                string $link)
+                                string $link,
+                                bool   $resolved = true,
+                                bool   $has_attachment = false)
     {
+        $this->resolved = $resolved;
+        $this->has_attachment = $has_attachment;
         $this->student_first_name = $student_first_name;
         $this->assignment_name = $assignment_name;
         $this->question_number = $question_number;
@@ -41,7 +47,8 @@ class RegradeRequestResolved extends Mailable
         // the same no-reply sender as Contact Grader and ADAPT's other emails; there's no reply-to, so a reply goes nowhere
         return $this->from('adapt@noreply.libretexts.org', 'ADAPT')
             ->view('emails.regrade_request_resolved')
-            ->subject("Your grader answered your message: $this->assignment_name, Question #$this->question_number")
+            ->subject(($this->resolved ? 'Your grader answered your message' : 'Your grader replied to your message')
+                . ": $this->assignment_name, Question #$this->question_number")
             ->with(array_merge(
                 config('beautymail.view', []),
                 [
@@ -50,6 +57,8 @@ class RegradeRequestResolved extends Mailable
                     'question_number' => $this->question_number,
                     'reply' => $this->reply,
                     'link' => $this->link,
+                    'resolved' => $this->resolved,
+                    'has_attachment' => $this->has_attachment,
                 ]
             ));
     }

@@ -28,6 +28,13 @@ class Send extends FormRequest
             'subject' => 'required',
             'text' => 'required'
         ];
+        if ($this->type === 'contact_grader') {
+            //a student can send their grader just a file
+            $rules['text'] = 'required_without:attachment|nullable|string|max:5000';
+            $rules['attachment'] = 'nullable|array';
+            $rules['attachment.s3_key'] = 'required_with:attachment|string|max:255';
+            $rules['attachment.filename'] = 'required_with:attachment|string|max:255';
+        }
         if ($this->type !== 'contact_grader'){
             $rules['email'] = 'email';
             $rules['name'] = 'required';

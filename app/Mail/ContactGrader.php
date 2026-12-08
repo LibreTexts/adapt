@@ -49,7 +49,7 @@ class ContactGrader extends Mailable
     public function build()
     {
 
-        //no reply-to: graders answer with Resolve, so the request is tracked and the student never sees who answered
+        //no reply-to: graders answer in ADAPT, so the conversation is tracked and the student never sees who answered
         return $this->from('adapt@noreply.libretexts.org','ADAPT')
             ->view('emails.contact_grader')
             ->with( ['name' => $this->name,

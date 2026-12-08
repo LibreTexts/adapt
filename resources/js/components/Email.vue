@@ -139,6 +139,38 @@
           />
           <has-error :form="sendEmailForm" field="text"/>
         </b-form-group>
+        <!-- a student can show their grader something: a photo of their work, a marked-up PDF -->
+        <b-form-group
+          v-if="type === 'contact_grader'"
+          label-cols-sm="3"
+          label-cols-lg="2"
+          label-for="contact-grader-file"
+          description="Optional. A PDF or an image (pdf, png, jpg, jpeg, gif), up to 10 MB."
+        >
+          <template #label>
+            <span class="ml-1">Attach a file</span>
+          </template>
+          <b-form-file id="contact-grader-file"
+                       :key="fileInputKey"
+                       v-model="attachmentFile"
+                       accept=".pdf,.png,.jpg,.jpeg,.gif"
+                       placeholder="No file chosen"
+                       :disabled="sendingEmail"
+                       class="contact-grader-file"
+          />
+          <b-button v-if="attachmentFile"
+                    variant="link"
+                    size="sm"
+                    class="p-0 ml-2"
+                    :disabled="sendingEmail"
+                    @click="clearAttachment"
+          >
+            Remove file
+          </b-button>
+          <div v-if="attachmentError" class="text-danger small mt-1">
+            {{ attachmentError }}
+          </div>
+        </b-form-group>
         <div v-if="sendingEmail" class="float-right">
           <b-spinner small type="grow"/>
           Sending Email...
@@ -158,6 +190,7 @@
 </template>
 <script>
 
+import axios from 'axios'
 import Form from 'vform'
 import AllFormErrors from '~/components/AllFormErrors'
 import _ from 'lodash'
@@ -216,8 +249,16 @@ export default {
       text: '',
       school: ''
     }),
-    sendingEmail: false
+    sendingEmail: false,
+    attachmentFile: null,
+    attachmentError: '',
+    fileInputKey: 0
   }),
+  watch: {
+    attachmentFile () {
+      this.attachmentError = ''
+    }
+  },
   created () {
     this.modalFormErrorsId = 'modal-form-errors-' + this.id
     if (this.type === 'contact_us') {
@@ -239,6 +280,40 @@ export default {
       this.sendEmailForm.school = ''
       this.showSchool = false
       this.sendEmailForm.errors.clear()
+      this.clearAttachment()
+    },
+    clearAttachment () {
+      this.attachmentFile = null
+      this.attachmentError = ''
+      this.fileInputKey++
+    },
+    // Contact Grader: the file goes straight to S3 first; the server checks it's there before saving the message
+    async uploadAttachment () {
+      const file = this.attachmentFile
+      const extension = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : ''
+      if (!['pdf', 'png', 'jpg', 'jpeg', 'gif'].includes(extension)) {
+        throw new Error('Please attach a PDF or an image (pdf, png, jpg, jpeg, gif).')
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        throw new Error('Files can be at most 10 MB.')
+      }
+      const { data } = await axios.post('/api/s3/pre-signed-url', {
+        upload_file_type: 'regrade-request',
+        file_name: file.name,
+        assignment_id: this.sendEmailForm.extraParams ? this.sendEmailForm.extraParams.assignment_id : 0
+      })
+      if (data.type !== 'success') {
+        throw new Error(data.message)
+      }
+      const result = await fetch(data.preSignedURL, {
+        method: 'PUT',
+        body: file,
+        headers: { 'Content-Type': file.type || 'application/octet-stream' }
+      })
+      if (!result.ok) {
+        throw new Error('We were not able to upload your file.  Please try again or contact us if the problem persists.')
+      }
+      return { s3_key: data.s3_key, filename: file.name }
     },
     openSendEmailModal (toUserId = 0) {
       this.showSendEmailModal = true
@@ -264,9 +339,17 @@ export default {
         return false
       }
       this.sendingEmail = true
+      if (this.type === 'contact_grader') {
+        try {
+          this.sendEmailForm.attachment = this.attachmentFile ? await this.uploadAttachment() : null
+        } catch (error) {
+          this.attachmentError = error.message
+          this.sendingEmail = false
+          return false
+        }
+      }
       try {
         const { data } = await this.sendEmailForm.post('/api/email/send')
-        console.log(data)
         if (data.type === 'success') {
           this.$bvModal.hide(this.id)
           this.$emit('sent')
@@ -286,3 +369,9 @@ export default {
   }
 }
 </script>
+
+<style scoped>
+.contact-grader-file {
+  max-width: 420px;
+}
+</style>
