@@ -573,19 +573,34 @@
         </b-alert>
       </div>
       <div v-if="canSortIntoLists" class="d-flex align-items-center flex-wrap mb-2">
-        <b-nav tabs class="flex-grow-1 course-list-tabs" aria-label="Which courses to show">
-          <b-nav-item v-for="list in courseLists"
-                      :key="list.status"
-                      :active="listStatus === list.status"
-                      :aria-current="listStatus === list.status ? 'page' : null"
-                      @click="listStatus = list.status"
+        <!-- a course dragged by its handle can be dropped on another list's tab to move it there -->
+        <ul class="nav nav-tabs flex-grow-1 course-list-tabs" aria-label="Which courses to show">
+          <li v-for="list in courseLists"
+              :key="list.status"
+              class="nav-item"
           >
-            {{ list.label }}
-            <b-badge :variant="listStatus === list.status ? 'primary' : 'light'" class="ml-1">
-              {{ courseCounts[list.status] }}
-            </b-badge>
-          </b-nav-item>
-        </b-nav>
+            <a href="#"
+               class="nav-link"
+               :class="{
+                 active: listStatus === list.status,
+                 'course-list-drop-target': draggedCourse && list.status !== courseListStatus(draggedCourse),
+                 'course-list-drop-over': draggedCourse && dropOverStatus === list.status && list.status !== courseListStatus(draggedCourse)
+               }"
+               :aria-current="listStatus === list.status ? 'page' : null"
+               :data-list-status="list.status"
+               @click.prevent="listStatus = list.status"
+               @dragenter="courseDragOver($event, list.status)"
+               @dragover="courseDragOver($event, list.status)"
+               @dragleave="courseDragLeave(list.status)"
+               @drop="courseDrop($event, list.status)"
+            >
+              {{ list.label }}
+              <b-badge :variant="listStatus === list.status ? 'primary' : 'light'" class="ml-1">
+                {{ courseCounts[list.status] }}
+              </b-badge>
+            </a>
+          </li>
+        </ul>
         <a id="course_lists_explanation"
            v-b-tooltip="courseListsTooltip"
            href="#"
@@ -640,7 +655,8 @@
           </thead>
           <tbody is="draggable" v-model="visibleCourses" tag="tbody"
                  :options="{disabled : user.role === 4, handle: '.handle'}"
-                 @end="saveNewOrder"
+                 @start="courseDragStart"
+                 @end="courseDragEnd"
           >
           <tr v-for="course in visibleCourses"
               :key="course.id"
@@ -958,6 +974,10 @@ export default {
       list_status: 'active'
     }),
     listStatus: 'active',
+    draggedCourse: null,
+    dropOverStatus: '',
+    droppedOnStatus: '',
+    coursesBeforeDrag: [],
     courseLists: [
       { status: 'active', label: 'Active' },
       { status: 'sandbox', label: 'Sandbox' },
@@ -966,7 +986,7 @@ export default {
     courseListsTooltip: {
       fallbackPlacement: ['left'],
       placement: 'left',
-      title: 'Active: the courses you are working with. Sandbox: courses you brought in to look through rather than to teach. Archived: courses you are done with. Moving a course only changes your own My Courses page; it doesn\'t change what students (or your co-instructors) see. To hide a course from students, use Shown.'
+      title: 'Active: the courses you are working with. Sandbox: courses you brought in to look through rather than to teach. Archived: courses you are done with. To move a course, drag it by its handle onto a tab, or use its archive button. Moving a course only changes your own My Courses page; it doesn\'t change what students (or your co-instructors) see. To hide a course from students, use Shown.'
     },
     newCourseForm: new Form({
       school: '',
@@ -1096,6 +1116,53 @@ export default {
     initCentrifuge,
     courseListStatus (course) {
       return ['active', 'sandbox', 'archived'].includes(course.list_status) ? course.list_status : 'active'
+    },
+    // dragging a course by its handle: dropped on a row it reorders the list as before; dropped on another list's tab
+    // it moves the course there and the order stays as it was
+    courseDragStart (event) {
+      this.draggedCourse = this.visibleCourses[event.oldIndex] || null
+      this.dropOverStatus = ''
+      this.droppedOnStatus = ''
+      this.coursesBeforeDrag = [...this.courses]
+    },
+    canDropOn (status) {
+      return this.draggedCourse && status !== this.courseListStatus(this.draggedCourse)
+    },
+    courseDragOver (event, status) {
+      if (!this.canDropOn(status)) {
+        return
+      }
+      event.preventDefault()
+      if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = 'move'
+      }
+      this.dropOverStatus = status
+    },
+    courseDragLeave (status) {
+      if (this.dropOverStatus === status) {
+        this.dropOverStatus = ''
+      }
+    },
+    courseDrop (event, status) {
+      if (!this.canDropOn(status)) {
+        return
+      }
+      event.preventDefault()
+      this.droppedOnStatus = status
+    },
+    async courseDragEnd () {
+      const course = this.draggedCourse
+      const status = this.droppedOnStatus
+      this.draggedCourse = null
+      this.dropOverStatus = ''
+      this.droppedOnStatus = ''
+      if (course && status) {
+        // the rows may have shuffled on the way to the tab: put them back before moving the course
+        this.courses = this.coursesBeforeDrag
+        await this.moveCourse(course, status)
+        return
+      }
+      await this.saveNewOrder()
     },
     async moveCourse (course, status) {
       try {
@@ -1560,6 +1627,17 @@ svg:focus, svg:active:focus {
 .move-course-dropdown .btn-link .b-icon.bi {
   font-size: 100%;
   vertical-align: -0.15em;
+}
+
+/* while a course is dragged, the other lists' tabs show they can take it */
+.course-list-tabs .nav-link.course-list-drop-target {
+  border: 1px dashed #0058E6;
+  border-bottom-color: transparent;
+}
+
+.course-list-tabs .nav-link.course-list-drop-over {
+  background-color: #e7f0ff;
+  border-style: solid;
 }
 
 /* the page title already draws a line right above the table, so drop the table's own top border */
