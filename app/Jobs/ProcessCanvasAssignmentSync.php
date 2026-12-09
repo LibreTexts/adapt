@@ -19,7 +19,8 @@ use Throwable;
  *   - when the instructor opens the course's assignments page or clicks "Sync now" (the whole course);
  *   - once an hour for current courses, as a safety net for changes made in Canvas while nobody is in ADAPT.
  * Whole-course syncs take turns per school (MAX_PER_SCHOOL at once), so one school's Canvas isn't flooded and one
- * school being down doesn't hold up the others.  The queue is config('queue.canvas_sync_queue').
+ * school being down doesn't hold up the others.  The queue is config('queue.canvas_sync_queue'), or the
+ * connection's own queue when that isn't set.
  */
 class ProcessCanvasAssignmentSync implements ShouldQueue
 {
@@ -48,7 +49,12 @@ class ProcessCanvasAssignmentSync implements ShouldQueue
         $this->assignment_ids = $assignment_ids === null ? null : array_values(array_unique(array_map('intval', $assignment_ids)));
         $this->roster_every_minutes = $roster_every_minutes;
         $this->scheduled = $scheduled;
-        $this->onQueue(config('queue.canvas_sync_queue', 'default'));
+        //only when a separate queue is set up: on SQS a name that isn't a real queue (like "default") makes every
+        //dispatch fail, so otherwise the job goes on the connection's own queue
+        $queue = config('queue.canvas_sync_queue');
+        if (is_string($queue) && trim($queue) !== '') {
+            $this->onQueue(trim($queue));
+        }
     }
 
     /**

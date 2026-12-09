@@ -29,8 +29,10 @@ return [
     */
 
     //the Canvas two-way sync's whole-course syncs (App\Jobs\ProcessCanvasAssignmentSync); give it its own worker in
-    //production so a slow Canvas can't hold up grade passback and email: queue:work --queue=canvas-sync
-    'canvas_sync_queue' => env('CANVAS_SYNC_QUEUE', 'default'),
+    //A separate queue for Canvas syncs, so a slow Canvas can't hold up grade passback and email. Leave it unset to use
+    //the connection's own queue: on Vapor (SQS) a name here has to be a queue listed under the environment's `queues`
+    //in vapor.yml, or SQS refuses the job ("The specified queue does not exist"); with queue:work, add it to --queue.
+    'canvas_sync_queue' => env('CANVAS_SYNC_QUEUE'),
 
     'connections' => [
 
