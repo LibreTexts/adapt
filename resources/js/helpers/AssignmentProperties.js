@@ -82,6 +82,8 @@ export const assignmentForm = new Form({
   type_of_submission: 'correct',
   randomizations: 0,
   number_of_randomized_assessments: null,
+  throttle: '',
+  throttle_requires_correct: 0,
   // learning tree
   min_number_of_minutes_in_exposition_node: '',
   number_of_successful_paths_for_a_reset: '',
@@ -242,6 +244,8 @@ export async function initAddAssignment (form, courseId, assignmentGroups, noty,
   form.file_upload_mode = fileUploadMode
   form.number_of_randomized_assessments = null
   form.randomizations = 0
+  form.throttle = ''
+  form.throttle_requires_correct = 0
   form.lms_grade_passback = 'automatic'
 
   // learning tree
@@ -374,6 +378,8 @@ export async function editAssignmentProperties (assignmentProperties, vm) {
   vm.form.instructions = assignmentProperties.instructions
   vm.form.number_of_randomized_assessments = assignmentProperties.number_of_randomized_assessments
   vm.form.randomizations = assignmentProperties.number_of_randomized_assessments !== null ? 1 : 0
+  vm.form.throttle = assignmentProperties.throttle || ''
+  vm.form.throttle_requires_correct = +assignmentProperties.throttle_requires_correct || 0
   vm.form.type_of_submission = assignmentProperties.type_of_submission
   vm.form.default_open_ended_submission_type = assignmentProperties.default_open_ended_submission_type
   if (assignmentProperties.default_open_ended_text_editor) {

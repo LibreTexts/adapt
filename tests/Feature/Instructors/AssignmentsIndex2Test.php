@@ -207,6 +207,44 @@ class AssignmentsIndex2Test extends TestCase
 
     #[\PHPUnit\Framework\Attributes\Test]
     public
+    function questions_can_be_required_in_order()
+    {
+        $this->assignment_info['throttle'] = 'progress';
+        $this->assignment_info['throttle_requires_correct'] = 0;
+        $this->actingAs($this->user)
+            ->patchJson("/api/assignments/{$this->assignment->id}", $this->assignment_info)
+            ->assertJson(['type' => 'success']);
+        $assignment = $this->assignment->fresh();
+        $this->assertEquals(['progress', 0], [$assignment->throttle, (int)$assignment->throttle_requires_correct]);
+
+        //turning it off clears the mode too
+        $this->assignment_info['throttle'] = null;
+        $this->assignment_info['throttle_requires_correct'] = 1;
+        $this->actingAs($this->user)
+            ->patchJson("/api/assignments/{$this->assignment->id}", $this->assignment_info)
+            ->assertJson(['type' => 'success']);
+        $assignment = $this->assignment->fresh();
+        $this->assertEquals([null, 0], [$assignment->throttle, (int)$assignment->throttle_requires_correct]);
+    }
+
+    #[\PHPUnit\Framework\Attributes\Test]
+    public
+    function a_delayed_assignment_cannot_require_correct_answers_in_order()
+    {
+        $this->assignment_info['throttle'] = 'submissions';
+        $this->assignment_info['throttle_requires_correct'] = 1;
+        $this->actingAs($this->user)
+            ->patchJson("/api/assignments/{$this->assignment->id}", $this->assignment_info)
+            ->assertJsonValidationErrors('throttle_requires_correct');
+        $this->assignment_info['throttle'] = 'sideways';
+        $this->assignment_info['throttle_requires_correct'] = 0;
+        $this->actingAs($this->user)
+            ->patchJson("/api/assignments/{$this->assignment->id}", $this->assignment_info)
+            ->assertJsonValidationErrors('throttle');
+    }
+
+    #[\PHPUnit\Framework\Attributes\Test]
+    public
     function owner_of_assignment_cannot_create_it_from_template_if_alpha_course_and_properties_and_questions()
     {
         $this->course->alpha = 1;

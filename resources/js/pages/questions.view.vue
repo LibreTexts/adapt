@@ -2721,7 +2721,12 @@
                   :style="getPageStyle(page, active,questions[page-1].clicker_status)"
                   @click="currentPage = page"
                 >
-                  {{ page }}
+                  {{ page }}<b-icon-lock-fill v-if="questions[page-1].throttle && questions[page-1].throttle.locked"
+                                              class="ml-1 question-locked-icon"
+                                              :class="{ 'text-danger': !active }"
+                                              font-scale="0.8"
+                                              aria-label="(locked)"
+                  />
                 </span>
               </template>
             </b-pagination>
@@ -3252,6 +3257,7 @@
                             && !isForge()
                             && showSubmissionInformation
                             && showQuestion
+                            && !currentQuestionHidden
                             && !['flashcard','clicker'].includes(assessmentType)
                             && !isFormative
                             && !blockedPendingTimerStart"
@@ -3391,7 +3397,34 @@
                     :border-variant="user.role === 3 ? getQuestionStatusClass(true) : ''"
                     :style="clickerApp || assessmentType === 'clicker' ? 'border:0' : ''"
                   >
-                    <div>
+                    <!-- threaded assignments: a question that isn't open yet (Throttled Progress) -->
+                    <!-- in place of the question -->
+                    <b-alert v-if="currentQuestionHidden" variant="danger" show class="m-2 d-flex align-items-center flex-wrap">
+                      <b-icon-lock-fill class="mr-2" aria-hidden="true" />
+                      <span class="mr-3">{{ currentThrottle.message }}</span>
+                      <b-button v-if="currentThrottle.blocked_by"
+                                size="sm"
+                                variant="primary"
+                                @click="goToBlockingQuestion"
+                      >
+                        Go to Question {{ currentThrottle.blocked_by }}
+                      </b-button>
+                    </b-alert>
+                    <div v-else>
+                      <!-- Throttled Submissions: the question can be read, but not submitted yet -->
+                      <b-alert v-if="currentThrottle && currentThrottle.locked" variant="danger" show
+                               class="m-2 d-flex align-items-center flex-wrap"
+                      >
+                        <b-icon-lock-fill class="mr-2" aria-hidden="true" />
+                        <span class="mr-3">{{ currentThrottle.message }}</span>
+                        <b-button v-if="currentThrottle.blocked_by"
+                                  size="sm"
+                                  variant="primary"
+                                  @click="goToBlockingQuestion"
+                        >
+                          Go to Question {{ currentThrottle.blocked_by }}
+                        </b-button>
+                      </b-alert>
                       <div
                         v-if="assessmentType !== 'clicker' && !caseStudyNotesByQuestion.length && showQuestion
                           || (assessmentType === 'clicker' && showQuestion && !canViewClickerSubmissions || (canViewClickerSubmissions && selectedClickerViewOption === 'question'))"
@@ -3568,7 +3601,7 @@
                         {{ submitBlockedReason || 'No additional submissions will be accepted.' }}
                       </b-alert>
                     </div>
-                    <div v-if="isOpenEndedTextSubmission && user.role === 3 && !isAnonymousUser">
+                    <div v-if="isOpenEndedTextSubmission && user.role === 3 && !isAnonymousUser && !currentQuestionHidden">
                       <div class="mt-1">
                         <ckeditor
                           ref="textSubmissionEditor"
@@ -3604,7 +3637,7 @@
                         Last saved at {{ lastAutoSavedAt }}
                       </div>
                     </div>
-                    <div v-if="isOpenEndedAudioSubmission && user.role === 3 && !isAnonymousUser" class="mt-3 mb-3">
+                    <div v-if="isOpenEndedAudioSubmission && user.role === 3 && !isAnonymousUser && !currentQuestionHidden" class="mt-3 mb-3">
                       <div class="h7">
                         Instructions
                       </div>
@@ -4562,6 +4595,8 @@ export default {
     timingSecondsLeft: 0,
     timingExpired: false,
     submitBlockedReason: '',
+    // threaded assignments: { type: 'progress'|'submissions', requires_correct } or null
+    throttle: null,
     startingAssignmentTimer: false,
     totalPoints: 0,
     uploadFileType: '',
@@ -4633,6 +4668,13 @@ export default {
     originalOpenEndedSubmissionType: ''
   }),
   computed: {
+    currentThrottle () {
+      const question = this.questions[this.currentPage - 1]
+      return question && question.throttle ? question.throttle : null
+    },
+    currentQuestionHidden () {
+      return Boolean(this.currentThrottle && this.currentThrottle.hidden)
+    },
     ...mapGetters({
       user: 'auth/user'
     }),
@@ -6346,7 +6388,50 @@ export default {
         await this.$router.push({ name: 'beta_assignments_redirect_error' })
       }
     },
+    goToBlockingQuestion () {
+      const page = this.currentThrottle.blocked_by
+      this.currentPage = page
+      this.changePage(page)
+    },
+    // threaded assignments: a submission can open the next question, so get the locks again
+    async refreshThrottle () {
+      if (!this.throttle || this.user.role !== 3) {
+        return
+      }
+      try {
+        const { data } = await axios.get(`/api/assignments/${this.assignmentId}/throttle-states`)
+        if (data.type !== 'success' || !data.throttle) {
+          return
+        }
+        let newlyShown = false
+        let currentChanged = false
+        this.questions.forEach((question, index) => {
+          const state = data.states[question.id]
+          if (!state) {
+            return
+          }
+          if (question.throttle && question.throttle.hidden && !state.hidden) {
+            newlyShown = true
+          }
+          if (index === this.currentPage - 1 && (!question.throttle || question.throttle.locked !== state.locked)) {
+            currentChanged = true
+          }
+          this.$set(question, 'throttle', state)
+        })
+        if (newlyShown) {
+          // a question that was hidden was sent without its content, so get it now, staying on this question
+          const page = this.currentPage
+          await this.getSelectedQuestions(this.assignmentId, this.questions[page - 1].id)
+          this.currentPage = page
+        } else if (currentChanged) {
+          await this.canSubmit()
+        }
+      } catch (error) {
+        console.log(error.message)
+      }
+    },
     updateTotalScore () {
+      this.refreshThrottle()
       let autoGradedScore = this.questions[this.currentPage - 1].submission_score
       let openEndedScore = this.questions[this.currentPage - 1].submission_file_score
       this.questions[this.currentPage - 1].total_score =
@@ -7848,7 +7933,7 @@ export default {
       if (!this.questions[currentPage - 1]) return ''
       if (this.assessmentType === 'flashcard' && this.user.role !== 2) return ''
       const fallbackLabel = this.assessmentType === 'learning tree' ? 'Tree' : 'Question'
-      return this.questions[currentPage - 1].title || `${fallbackLabel} #${currentPage - 1}`
+      return this.questions[currentPage - 1].title || `${fallbackLabel} #${currentPage}`
     },
     getQtiJson () {
       let qtiJson
@@ -7910,6 +7995,7 @@ export default {
       window.location = `/assignments/${this.assignmentId}/questions/view/${this.questions[newPageNumber - 1].id}`
     },
     async changePage (currentPage) {
+      this.refreshThrottle()
       this.attachments = []
       this.questionStatus = ''
       this.showSolutionFileHTML = false
@@ -7922,6 +8008,13 @@ export default {
       this.submitButtonActive = true
       if (!this.questions[currentPage - 1]) {
         this.$noty.error('No question exists; you may be trying to reload a question that you have removed from the assignment.')
+        this.isLoading = false
+        return false
+      }
+      // threaded assignments: a question that isn't open yet was sent without its content, so there's nothing to
+      // load; the page shows why in its place
+      const throttleState = this.questions[currentPage - 1].throttle
+      if (throttleState && throttleState.hidden) {
         this.isLoading = false
         return false
       }
@@ -8301,6 +8394,7 @@ export default {
         }
 
         this.questions = data.questions
+        this.throttle = data.throttle || null
         this.randomizedQuestions = data.randomized_questions || null
         this.isInstructorLoggedInAsStudent = data.is_instructor_logged_in_as_student
         this.isInstructorWithAnonymousView = data.is_instructor_with_anonymous_view
@@ -8356,6 +8450,10 @@ export default {
 }
 </script>
 <style scoped>
+.question-locked-icon {
+  vertical-align: baseline;
+}
+
 /* below the floated Contact Grader button, not beside it */
 .question-messages {
   clear: both;

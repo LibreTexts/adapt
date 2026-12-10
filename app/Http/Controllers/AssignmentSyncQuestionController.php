@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\AssignmentThrottle;
 use App\Jobs\ProcessCanvasAssignmentSync;
 use App\AssignmentQuestionLearningTree;
 use App\BetaCourseApproval;
@@ -79,6 +80,14 @@ use Psr\Container\NotFoundExceptionInterface;
 
 class AssignmentSyncQuestionController extends Controller
 {
+    //what a student doesn't get of a question they can't open yet (Throttled Progress)
+    const THROTTLE_HIDDEN_FIELDS = ['url', 'description', 'technology_iframe', 'technology_src', 'technology_id',
+        'attachments', 'qti_json', 'qti_answer_json', 'answer_qti_json', 'webwork_code', 'non_technology_html',
+        'non_technology_iframe_src', 'text_question', 'answer_html', 'solution_html', 'solution', 'solution_text',
+        'solution_file_url', 'hint', 'notes', 'rubric', 'rubric_categories', 'private_description', 'source_url',
+        'page_id', 'library', 'mindtouch_url', 'problem_jwt', 'correct_response', 'imathas_solution', 'h5p_non_adapt',
+        'a11y_qti_json', 'a11y_question_html', 'a11y_technology_iframe', 'a11y_technology_src', 'open_ended_default_text'];
+
     use DateFormatter;
     use IframeFormatter;
     use DateFormatter;
@@ -4714,6 +4723,31 @@ class AssignmentSyncQuestionController extends Controller
                 $assignment->questions[$key]->has_auto_graded_and_open_ended = $iframe_technology && $assignment->questions[$key]['open_ended_submission_type'] !== '0';
             }
 
+            //threaded assignments: each question's lock, and nothing of a question a student can't open yet
+            $response['throttle'] = null;
+            if ($throttle = AssignmentThrottle::forStudentPage($assignment, $request->user())) {
+                $response['throttle'] = $throttle['throttle'];
+                foreach ($assignment->questions as $key => $question) {
+                    $state = $throttle['states'][$question->id]
+                        ?? ['locked' => false, 'hidden' => false, 'done' => false, 'blocked_by' => null, 'message' => null];
+                    $assignment->questions[$key]['throttle'] = $state;
+                    if ($state['hidden']) {
+                        foreach (self::THROTTLE_HIDDEN_FIELDS as $field) {
+                            $assignment->questions[$key][$field] = null;
+                        }
+                        //empty in the shape the page expects: it reads these as text and lists
+                        foreach (['technology_iframe', 'technology_src', 'non_technology_iframe_src',
+                                     'a11y_technology_iframe', 'a11y_technology_src'] as $field) {
+                            $assignment->questions[$key][$field] = '';
+                        }
+                        foreach (['attachments', 'rubric_categories'] as $field) {
+                            $assignment->questions[$key][$field] = [];
+                        }
+                        $assignment->questions[$key]['non_technology'] = 0;
+                        $assignment->questions[$key]['media_uploads'] = [];
+                    }
+                }
+            }
             $response['type'] = 'success';
             $response['questions'] = $assignment->questions->values();
             $end_time = microtime(true);
@@ -5134,5 +5168,21 @@ class AssignmentSyncQuestionController extends Controller
             $h = new Handler(app());
             $h->report($e);
         }
+    }
+
+    /**
+     * Threaded assignments: each question's lock for the signed-in student, so the page can open the next question
+     * after a submission without reloading.
+     */
+    public function getThrottleStates(Assignment $assignment): array
+    {
+        $authorized = Gate::inspect('view', $assignment);
+        if (!$authorized->allowed()) {
+            return ['type' => 'error', 'message' => $authorized->message()];
+        }
+        $throttle = AssignmentThrottle::forStudentPage($assignment, request()->user());
+        return ['type' => 'success',
+            'throttle' => $throttle ? $throttle['throttle'] : null,
+            'states' => $throttle ? (object)$throttle['states'] : (object)[]];
     }
 }
