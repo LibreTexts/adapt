@@ -2,6 +2,7 @@
 
 namespace App\Helpers;
 
+use App\GradeLog;
 use App\Assignment;
 use App\Mail\RubricScoreChanged;
 use App\Question;
@@ -392,6 +393,15 @@ class DynamicRubricEditor
                 if (!$student['changed']) {
                     continue;
                 }
+                //Grade Tracking: a rubric change moves this student's open-ended score
+                GradeLog::record($assignment, $question->id, (int)$student['user_id'], GradeLog::RUBRIC_CHANGE,
+                    DB::table('submission_files')
+                        ->where('assignment_id', $assignment->id)
+                        ->where('question_id', $question->id)
+                        ->where('user_id', $student['user_id'])
+                        ->where('type', '<>', 'a')
+                        ->value('score'),
+                    $student['new_rubric_score'], $editor->id);
                 DB::table('submission_files')
                     ->where('assignment_id', $assignment->id)
                     ->where('question_id', $question->id)

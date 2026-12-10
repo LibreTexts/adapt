@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\GradeLog;
 use App\Assignment;
 use App\Exceptions\Handler;
 use App\Http\Requests\SubmissionScoreOverrideRequest;
@@ -53,6 +54,16 @@ class SubmissionScoreOverrideController extends Controller
             $original_score = 0;
             $original_score+= $submission ? $submission->score : 0;
             $original_score += $submission_file ? $submission_file->score : 0;
+            //Grade Tracking: the question's score before this, which is the override if there is one
+            $existing_override_score = $submissionScoreOverride->where('assignment_id', $assignment_id)
+                ->where('question_id', $question_id)
+                ->where('user_id', $student_user_id)
+                ->value('score');
+            $score_before = $existing_override_score !== null ? $existing_override_score : $original_score;
+            $removes_override = floatval($original_score) === floatval($data['score']);
+            GradeLog::record((int)$assignment_id, (int)$question_id, (int)$student_user_id,
+                $removes_override && $existing_override_score !== null ? GradeLog::QUESTION_OVERRIDE_REMOVED : GradeLog::QUESTION_OVERRIDE,
+                $score_before, $data['score']);
             floatval($original_score) === floatval($data['score'])
                 ? $submissionScoreOverride->where('assignment_id', $assignment_id)
                 ->where('question_id', $question_id)
@@ -105,6 +116,25 @@ class SubmissionScoreOverrideController extends Controller
         }
         try {
             DB::beginTransaction();
+            $existing_override_score = $submissionScoreOverride->where('assignment_id', $assignment->id)
+                ->where('question_id', $question->id)
+                ->where('user_id', $studentUser->id)
+                ->value('score');
+            if ($existing_override_score !== null) {
+                //Grade Tracking: back to the student's own score for the question
+                $own_score = (float)DB::table('submissions')
+                        ->where('assignment_id', $assignment->id)
+                        ->where('question_id', $question->id)
+                        ->where('user_id', $studentUser->id)
+                        ->value('score')
+                    + (float)DB::table('submission_files')
+                        ->where('assignment_id', $assignment->id)
+                        ->where('question_id', $question->id)
+                        ->where('user_id', $studentUser->id)
+                        ->value('score');
+                GradeLog::record($assignment, $question->id, $studentUser->id, GradeLog::QUESTION_OVERRIDE_REMOVED,
+                    $existing_override_score, $own_score);
+            }
             $submissionScoreOverride->where('assignment_id', $assignment->id)
                 ->where('question_id', $question->id)
                 ->where('user_id', $studentUser->id)

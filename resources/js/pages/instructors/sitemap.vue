@@ -137,7 +137,12 @@
                     </li>
                     <li>
                       <router-link :to="{name: 'course_properties.letter_grades', params: {courseId: course.value}}">
-                        Grades
+                        Grading Rubric
+                      </router-link>
+                    </li>
+                    <li>
+                      <router-link :to="{name: 'course_properties.grade_tracking', params: {courseId: course.value}}">
+                        Grade Tracking
                       </router-link>
                     </li>
                     <li>

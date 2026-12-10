@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="vld-parent">
-      <PageTitle title="Non-Updated Revisions" />
+      <PageTitle title="Question Revisions" />
       <UpdateRevision ref="UpdateRevision"
                       :key="`update-revision-${questionRevisionDifferencesKey}`"
                       :assignment-id="nonUpdatedQuestionRevisions[currentQuestionIndex - 1] ? nonUpdatedQuestionRevisions[currentQuestionIndex - 1].assignment_id : 0"
@@ -208,7 +208,7 @@ import { initCentrifuge } from '~/helpers/Centrifuge'
 
 export default {
   metaInfo () {
-    return { title: 'Auto-Update Question Revisions' }
+    return { title: 'Question Revisions' }
   },
   components: {
     UpdateRevision,

@@ -573,6 +573,8 @@ Route::group(['middleware' => ['auth:api', 'analytics','rate.limit.by.user']], f
     Route::get('/scores/{assignment}/recompute-by-assignment', 'ScoreController@recomputeScoresByAssignment');
     Route::post('/scores/over-total-points/{assignment}/{question}', 'ScoreController@overTotalPoints');
     Route::patch('/scores/override-scores/{assignment}', 'ScoreController@overrideScores');
+    Route::get('/grade-logs/course/{course}', 'GradeLogController@course');
+    Route::get('/grade-logs/assignment/{assignment}', 'GradeLogController@assignment');
     Route::get('/scores/{course}/get-course-scores-by-user', 'ScoreController@getCourseScoresByUser');
     Route::get('/scores/assignment-user/{assignment}/{user}', 'ScoreController@getScoreByAssignmentAndStudent');
     Route::get('/scores/assignment/get-assignment-questions-scores-by-user/{assignment}/{time_spent_option}/{download}', 'ScoreController@getAssignmentQuestionScoresByUser');

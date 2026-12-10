@@ -70,8 +70,10 @@ class Score extends Model
                 $assignment_scores_by_user_id[$assignment_score->user_id] = $assignment_score;
             }
             DB::beginTransaction();
+            $log_method = $model instanceof SubmissionFile ? GradeLog::REGRADER_OPEN_ENDED : GradeLog::REGRADER_AUTO_GRADED;
             foreach ($submissions as $submission) {
                 $adjustment = $new_score - $submission->score;
+                GradeLog::record($assignment, $question->id, (int)$submission->user_id, $log_method, $submission->score, $new_score);
                 $submission->score = $new_score;
                 $submission->save();
                 if (isset($assignment_scores_by_user_id[$submission->user_id])) {

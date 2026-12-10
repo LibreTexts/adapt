@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\GradeLog;
 use App\AssignmentGroup;
 use App\AssignmentQuestionTimeOnTask;
 use App\AssignmentSyncQuestion;
@@ -280,6 +281,9 @@ class ScoreController extends Controller
                 if (($override_score['override_score'] ?? null) !== null && $override_score['override_score'] !== '') {
                     $user_id = $override_score['user_id'];
                     $override_score = $override_score['override_score'];
+                    GradeLog::record($assignment, null, (int)$user_id, GradeLog::TOTAL_UPLOAD,
+                        Score::where('assignment_id', $assignment->id)->where('user_id', $user_id)->value('score'),
+                        $override_score);
                     Score::updateOrCreate(
                         ['assignment_id' => $assignment->id,
                             'user_id' => $user_id],
@@ -294,6 +298,7 @@ class ScoreController extends Controller
             $response['message'] = 'The scores have been updated.';
             DB::commit();
         } catch (Exception $e) {
+            DB::rollback();
             $h = new Handler(app());
             $h->report($e);
             $response['message'] = "There was an error overriding these assignment scores.  Please try again or contact us for assistance.";
@@ -979,6 +984,8 @@ class ScoreController extends Controller
                 ->where('user_id', $user->id)
                 ->first();
             $score_updated = !$current_score || floatval($current_score->score) !== floatval($request->score);
+            GradeLog::record($assignment, null, $user->id, GradeLog::TOTAL_OVERRIDE,
+                $current_score ? $current_score->score : null, $request->score);
             Score::updateOrCreate(
                 ['user_id' => $user->id, 'assignment_id' => $assignment->id],
                 ['score' => $request->score]

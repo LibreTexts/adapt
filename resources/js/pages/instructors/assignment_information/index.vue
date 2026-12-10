@@ -92,10 +92,20 @@
               </template>
             </ul>
           </b-card>
+          <!-- grading: Open Grader, Regrader and Grade Tracking first, then the gradebooks -->
           <b-card v-show="showTab('Regrader') || (user.role !== 5 && !isFormative) || (user.role !== 5 && isLms)"
                   body-class="p-0"
           >
             <ul class="nav flex-column nav-pills">
+              <li v-if="!isExternal">
+                <router-link
+                  :to="{ name: 'assignment.grading.index', params: {assignmentId: assignmentId}}"
+                  class="nav-link"
+                  active-class="active"
+                >
+                  <span class="hover-underline"> Open Grader</span>
+                </router-link>
+              </li>
               <li v-if="showTab('Regrader')" class="nav-item">
                 <router-link
                   v-if="showTab('Regrader')"
@@ -106,13 +116,14 @@
                   <span class="hover-underline"> Regrader</span>
                 </router-link>
               </li>
-              <li v-if="!isExternal">
+              <!-- the log of score changes: the course's instructors only -->
+              <li v-if="user.role === 2 && !isFormative" class="nav-item">
                 <router-link
-                  :to="{ name: 'assignment.grading.index', params: {assignmentId: assignmentId}}"
+                  :to="{ name: 'instructors.assignments.grade_tracking' }"
                   class="nav-link"
                   active-class="active"
                 >
-                  <span class="hover-underline"> Open Grader</span>
+                  <span class="hover-underline"> Grade Tracking</span>
                 </router-link>
               </li>
               <router-link v-if="user.role !== 5 && !isFormative"

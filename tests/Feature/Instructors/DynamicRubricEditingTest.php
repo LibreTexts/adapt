@@ -187,6 +187,12 @@ class DynamicRubricEditingTest extends TestCase
         $change_log = DB::table('rubric_change_logs')->where('assignment_id', $this->assignment->id)->first();
         $this->assertEquals('edit', $change_log->action);
         $this->assertEquals(1, $change_log->students_rescored);
+
+        //Grade Tracking: the rescored student's open-ended score, credited to whoever edited the rubric
+        $grade_log = DB::table('grade_logs')->where('method', \App\GradeLog::RUBRIC_CHANGE)->get();
+        $this->assertCount(1, $grade_log);
+        $this->assertEquals([$this->student_a->id, $this->user->id, '5.00', '6.00'],
+            [$grade_log[0]->student_user_id, $grade_log[0]->changed_by_user_id, $grade_log[0]->old_score, $grade_log[0]->new_score]);
     }
 
     #[Test]

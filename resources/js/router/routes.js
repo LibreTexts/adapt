@@ -433,6 +433,11 @@ let general_paths = [
         component: page('instructors/assignment_information/gradebook.vue')
       },
       {
+        path: 'grade-tracking',
+        name: 'instructors.assignments.grade_tracking',
+        component: page('instructors/assignment_information/grade_tracking.vue')
+      },
+      {
         path: '/assignments/:assignmentId/regrader',
         name: 'assignment.mass_grading.index',
         component: page('instructors/assignments.mass_grading.vue')
@@ -499,6 +504,11 @@ let general_paths = [
         path: 'ungraded-submissions',
         name: 'course_properties.ungraded_submissions',
         component: page('instructors/course_properties/ungraded_submissions.vue')
+      },
+      {
+        path: 'grade-tracking',
+        name: 'course_properties.grade_tracking',
+        component: page('instructors/course_properties/grade_tracking.vue')
       },
       {
         path: 'students',

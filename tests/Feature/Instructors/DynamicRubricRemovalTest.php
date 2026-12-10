@@ -145,6 +145,13 @@ class DynamicRubricRemovalTest extends TestCase
         $this->assertEquals('delete_override_clear', $log->action);
         $this->assertEquals(1, $log->students_rescored);
         $this->assertEquals(3, json_decode($log->after, true)['version']);
+
+        //Grade Tracking: the cleared score, credited to whoever removed the rubric
+        $grade_log = DB::table('grade_logs')->where('method', \App\GradeLog::RUBRIC_CHANGE)->get();
+        $this->assertCount(1, $grade_log);
+        $this->assertEquals([$this->graded->id, $this->user->id, null],
+            [$grade_log[0]->student_user_id, $grade_log[0]->changed_by_user_id, $grade_log[0]->new_score]);
+        $this->assertNotNull($grade_log[0]->old_score);
     }
 
     #[Test]

@@ -15,6 +15,7 @@ use App\Helpers\RubricHelper;
 use App\Helpers\StudentAnonymizer;
 use App\Http\Requests\GradingRequest;
 use App\JWE;
+use App\GradeLog;
 use App\Question;
 use App\RubricCategorySubmission;
 use App\RubricPointsBreakdown;
@@ -119,6 +120,17 @@ class GradingController extends Controller
                         'message' => "The rubric was changed by someone else. Please reload the page before saving."];
                 }
             }
+            //Grade Tracking: what the scores were before this save
+            $old_file_submission_score = DB::table('submission_files')
+                ->where('user_id', $student_user_id)
+                ->where('assignment_id', $assignment_id)
+                ->where('question_id', $question_id)
+                ->value('score');
+            $old_question_submission_score = DB::table('submissions')
+                ->where('user_id', $student_user_id)
+                ->where('assignment_id', $assignment_id)
+                ->where('question_id', $question_id)
+                ->value('score');
             if ($request->submitted_work_pending_score) {
                 $submittedWorkPendingScore ->where('user_id', $student_user_id)
                     ->where('assignment_id', $assignment_id)
@@ -236,6 +248,19 @@ class GradingController extends Controller
                     );
             }
 
+            if ($request->file_submission_score !== null) {
+                GradeLog::record($assignment, (int)$question_id, (int)$student_user_id, GradeLog::OPEN_GRADER_OPEN_ENDED,
+                    $old_file_submission_score, $data['file_submission_score']);
+            }
+            if ($request->question_submission_score !== null
+                && DB::table('submissions')
+                    ->where('user_id', $student_user_id)
+                    ->where('assignment_id', $assignment_id)
+                    ->where('question_id', $question_id)
+                    ->exists()) {
+                GradeLog::record($assignment, (int)$question_id, (int)$student_user_id, GradeLog::OPEN_GRADER_AUTO_GRADED,
+                    $old_question_submission_score, $data['question_submission_score']);
+            }
             $score->updateAssignmentScore($student_user_id, $assignment_id, $assignment->lms_grade_passback === 'automatic');
             DB::commit();
             $response['type'] = 'success';

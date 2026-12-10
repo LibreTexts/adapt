@@ -15,7 +15,7 @@
           <template #header>
             <div class="d-flex align-items-center">
               <h2 class="h7 m-0 mr-1">
-                General Information
+                General Settings
               </h2>
               <ConsultInsight :url="'https://commons.libretexts.org/insight/adapt-course-properties---general-information'"/>
             </div>
@@ -51,7 +51,7 @@ export default {
     ConsultInsight
   },
   metaInfo () {
-    return { title: 'Course General Information' }
+    return { title: 'Course General Settings' }
   },
   middleware: 'auth',
   data: () => ({

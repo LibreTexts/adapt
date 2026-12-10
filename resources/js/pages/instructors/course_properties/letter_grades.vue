@@ -260,7 +260,7 @@ export default {
     AllFormErrors
   },
   metaInfo () {
-    return { title: 'Course Letter Grades' }
+    return { title: 'Course Grading Rubric' }
   },
   data: () => ({
     lms: false,

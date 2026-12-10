@@ -221,7 +221,7 @@
         </b-button>
       </template>
     </b-modal>
-    <b-card header="default" header-html="<h2 class=&quot;h7&quot;>Edit Assignment Dates</h2>">
+    <b-card header="default" header-html="<h2 class=&quot;h7&quot;>Assignment Dates</h2>">
       <b-card-text>
         <p class="mb-2">
           You can shift dates in bulk by selecting any of the assignments below. The assigments listed below are ones
