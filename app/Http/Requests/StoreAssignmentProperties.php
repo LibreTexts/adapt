@@ -22,6 +22,7 @@ use App\Rules\SubmittedWorkFormatRule;
 use App\Rules\TimeLimitCannotBeChangedOnceStarted;
 use Illuminate\Foundation\Http\FormRequest;
 use App\Helpers\SubmittedWorkScope;
+use App\Helpers\AssignmentThrottle;
 use Illuminate\Validation\Rule;
 
 
@@ -211,6 +212,20 @@ class StoreAssignmentProperties extends FormRequest
                             }
                         }
                     }
+                    //threaded assignments: questions in order (see App\Helpers\AssignmentThrottle)
+                    $rules['throttle'] = ['nullable', Rule::in(AssignmentThrottle::PROGRESS, AssignmentThrottle::SUBMISSIONS),
+                        function ($attribute, $value, $fail) {
+                            if ($value && !in_array($this->assessment_type, AssignmentThrottle::ASSESSMENT_TYPES)) {
+                                $fail('Questions can only be required in order for real time, delayed and learning tree assignments.');
+                            }
+                        }];
+                    $rules['throttle_requires_correct'] = ['nullable', Rule::in(0, 1, '0', '1', true, false),
+                        function ($attribute, $value, $fail) {
+                            if ($this->throttle && (int)$value === 1
+                                && !in_array($this->assessment_type, AssignmentThrottle::CORRECT_ASSESSMENT_TYPES)) {
+                                $fail('Requiring a correct answer before the next question only works when students see whether they are right: real time or learning tree assignments.');
+                            }
+                        }];
                     if ((int)($this->randomizations) === 1) {
                         $rules['number_of_randomized_assessments'] = ['required',
                             'integer',

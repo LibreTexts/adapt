@@ -5,6 +5,7 @@ namespace App\Traits;
 
 use App\Assignment;
 use App\Grader;
+use App\Helpers\AssignmentThrottle;
 use App\User;
 use Illuminate\Support\Facades\DB;
 use App\Helpers\Helper;
@@ -146,6 +147,13 @@ trait GeneralSubmissionPolicy
 
         if (!$assignment->course->enrollments->contains('user_id', $user->id)) {
             $response['message'] = 'No responses will be saved since the assignment is `not` part of your course.';
+            return $response;
+        }
+
+        //threaded assignments: questions are submitted in order
+        if ($level === 'question'
+            && ($throttle_message = AssignmentThrottle::submissionBlockedMessage($assignment, $user, $question_id))) {
+            $response['message'] = $throttle_message;
             return $response;
         }
 

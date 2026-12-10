@@ -1928,6 +1928,7 @@ class AssignmentController extends Controller
 
         try {
             $data = $request->validated();
+            $data = $this->withThrottle($data);
             $assign_tos = $this->reformatAssignToTimes($request->assign_tos);
 
             if ($request->user()->role === 5 || $formative) {
@@ -2651,7 +2652,7 @@ class AssignmentController extends Controller
 
         try {
 
-            $data = $request->validated();
+            $data = $this->withThrottle($request->validated());
             $due_dates_changed = false;
             DB::beginTransaction();
             if ($request->user()->role === 5) {
@@ -3109,4 +3110,16 @@ class AssignmentController extends Controller
         return $assign_tos;
     }
 
+
+    /**
+     * Threaded assignments: with questions not in order, there's no mode to keep.
+     */
+    private function withThrottle(array $data): array
+    {
+        if (array_key_exists('throttle', $data)) {
+            $data['throttle'] = $data['throttle'] ?: null;
+            $data['throttle_requires_correct'] = $data['throttle'] ? (int)($data['throttle_requires_correct'] ?? 0) : 0;
+        }
+        return $data;
+    }
 }

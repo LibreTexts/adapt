@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\AssignmentThrottle;
 use App\Assignment;
 use App\Exceptions\Handler;
 use App\Helpers\Helper;
@@ -203,6 +204,11 @@ DOC;
     {
         try {
             $response['type'] = 'error';
+            //threaded assignments: a question that isn't open yet isn't shown
+            if (!AssignmentThrottle::canView($assignment, $request->user(), $question->id)) {
+                $response['message'] = 'This question is not open yet.';
+                return $response;
+            }
             $url_components = parse_url($request->url);
             $user_id = $request->student_user_id ? $request->student_user_id : $request->user()->id;
             if (!$request->url) {

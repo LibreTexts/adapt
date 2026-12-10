@@ -196,6 +196,16 @@
                   <template #cell(question_number)="data">
                     <a href="" @click.stop.prevent="viewQuestion(data.item.question_id)">&nbsp;
                       {{ data.item.question_number }}. {{ data.item.title }}</a>
+                    <span v-if="data.item.throttle && data.item.throttle.locked"
+                          v-b-tooltip.hover
+                          :title="data.item.throttle.message"
+                    >
+                      <b-icon-lock-fill class="ml-1 text-danger"
+                                        font-scale="0.8"
+                                        style="vertical-align: baseline;"
+                                        aria-label="(locked)"
+                      />
+                    </span>
                   </template>
                   <template v-slot:head(last_question_submission)="data">
                     Last Auto-Graded Submission
@@ -645,7 +655,8 @@ export default {
             solution: question.solution ? question.solution : null,
             points: question.points ? question.points : 'N/A',
             total_score: question.hasOwnProperty('total_score') ? question.total_score : 'N/A',
-            solution_file: question.solution_file_url
+            solution_file: question.solution_file_url,
+            throttle: question.throttle || null
           }
           const discussItQuestion = discussItQuestions.find(item => +item.id === +questionInfo.question_id)
           if (discussItQuestion) {
