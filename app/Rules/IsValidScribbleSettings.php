@@ -5,7 +5,7 @@ namespace App\Rules;
 use Illuminate\Contracts\Validation\Rule;
 
 /**
- * A Scribbling question: students draw their answer either on a bare canvas or over an image the instructor
+ * A Scribble question: students draw their answer either on a bare canvas or over an image the instructor
  * uploaded (stored on S3 under uploads/images, the same place as images in the question editor).
  */
 class IsValidScribbleSettings implements Rule

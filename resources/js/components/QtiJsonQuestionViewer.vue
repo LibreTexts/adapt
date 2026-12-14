@@ -289,7 +289,7 @@
         :qti-json="JSON.parse(qtiJson)"
         :show-response-feedback="showResponseFeedback"
       />
-      <!-- not where an answer or solution is shown: a Scribbling question has no correct answer to draw -->
+      <!-- not where an answer or solution is shown: a Scribble question has no correct answer to draw -->
       <ScribbleQuestionViewer v-if="questionType === 'scribble' && !previewOrSolution"
                               :qti-json="JSON.parse(qtiJson)"
                               :question-id="questionId || scribbleQuestionId"
@@ -404,7 +404,7 @@ export default {
   },
   props: {
     assessmentType: { type: String, default: '' },
-    // Scribbling: the image the editor just uploaded, shown before the question is saved
+    // Scribble: the image the editor just uploaded, shown before the question is saved
     scribbleBackgroundPreviewUrl: { type: String, default: '' },
     initialQuestionId: { type: Number, default: 0 },
     allFlashcards: {

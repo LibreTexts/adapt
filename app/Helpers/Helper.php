@@ -110,6 +110,10 @@ class Helper
     static function getSubmissionType($value): string
     {
 
+        if ($value->technology === 'qti' && Helper::getQtiQuestionType((string)$value->qti_json) === 'scribble') {
+            // answered only by the drawing: no auto-graded part to list next to it (a comma here means "both")
+            return 'Scribble';
+        }
         $submission = [];
         if ($value->technology !== 'text') {
             $submission[] = $value->technology === 'qti' ? Helper::getQtiQuestionType($value->qti_json) : $value->technology;

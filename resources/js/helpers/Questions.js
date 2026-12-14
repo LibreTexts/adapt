@@ -2,7 +2,7 @@ import axios from 'axios'
 import { updateModalToggleIndex } from './accessibility/fixCKEditor'
 import Form from 'vform/src'
 
-// a Scribbling question has no correct answer to show: its solution, if any, is an image in the solution
+// a Scribble question has no correct answer to show: its solution, if any, is an image in the solution
 export function isScribbleQuestionItem (item) {
   for (const json of [item && item.qti_json, item && item.qti_answer_json]) {
     try {

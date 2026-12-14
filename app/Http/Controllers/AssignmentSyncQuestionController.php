@@ -3167,7 +3167,7 @@ class AssignmentSyncQuestionController extends Controller
 
             $data = $request->validated();
             if ($question->isScribble() && $data['open_ended_submission_type'] !== 'scribble') {
-                $response['message'] = 'Scribbling questions are answered by drawing, so their submission type stays Scribble.';
+                $response['message'] = 'Scribble questions are answered by drawing, so their submission type stays Scribble.';
                 return $response;
             }
             $open_ended_text_editor = null;

@@ -2035,7 +2035,7 @@ export default {
           switch (this.qtiContentType) {
             case ('basic'):
               options = [
-                'Fill-in-the-blank', 'Flashcard', 'Matching', 'Multi Numerical', 'Multiple Answer', 'Multiple Choice', 'Scribbling', 'Select Choice', 'Single Numerical', 'True/False']
+                'Fill-in-the-blank', 'Flashcard', 'Matching', 'Multi Numerical', 'Multiple Answer', 'Multiple Choice', 'Scribble', 'Select Choice', 'Single Numerical', 'True/False']
               break
             case ('sketcher'):
               options = ['Marker', 'Pushing Arrows', 'Submit Molecule']

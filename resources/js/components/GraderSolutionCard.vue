@@ -107,7 +107,7 @@ export default {
       return /\.pdf$/i.test(name)
     },
     hasQtiAnswerOnly () {
-      // a Scribbling question has no correct answer to show; its solution is an image in the solution HTML
+      // a Scribble question has no correct answer to show; its solution is an image in the solution HTML
       return Boolean(this.solution && !this.solution.solution_type && this.solution.qti_answer_json &&
         !isScribbleQuestionItem(this.solution))
     },

@@ -10,14 +10,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Scribbling: students draw their answer, which is saved as a PNG file submission.
+ * Scribble: students draw their answer, which is saved as a PNG file submission.
  */
 class ScribbleController extends Controller
 {
     const MAX_BACKGROUND_BYTES = 10000000;
 
     /**
-     * The image a Scribbling question's students draw on, as a data URL. It is sent from ADAPT itself rather than as a
+     * The image a Scribble question's students draw on, as a data URL. It is sent from ADAPT itself rather than as a
      * link to S3 so that the drawing, image included, can be saved as a PNG in the browser.
      *
      * @param Request $request
@@ -29,7 +29,7 @@ class ScribbleController extends Controller
     {
         $response['type'] = 'error';
         if (!$question->isScribble()) {
-            $response['message'] = 'This is not a Scribbling question.';
+            $response['message'] = 'This is not a Scribble question.';
             return $response;
         }
         if (!$this->_canSeeQuestion($request->user(), $question)) {
@@ -69,7 +69,7 @@ class ScribbleController extends Controller
     }
 
     /**
-     * Instructors and question editors can see any Scribbling question's image (as they can the question itself);
+     * Instructors and question editors can see any Scribble question's image (as they can the question itself);
      * students only those in an assignment of a course they are enrolled in.
      */
     private function _canSeeQuestion($user, Question $question): bool

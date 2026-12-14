@@ -3507,7 +3507,7 @@
                       </div>
                     </div>
                     <div v-if="isOpenEndedScribbleSubmission && user.role === 3 && !isAnonymousUser">
-                      <!-- a Scribbling question: the drawing area is right here, under the prompt -->
+                      <!-- a Scribble question: the drawing area is right here, under the prompt -->
                       <ScribbleModal v-if="isScribbleQuestion()"
                                      :key="`scribble-inline-${questions[currentPage-1].id}`"
                                      inline
@@ -4735,7 +4735,7 @@ export default {
     isAdmin: () => window.config.isAdmin,
     isLocalMe: () => window.config.isAdmin && window.location.hostname === 'local.adapt',
     showAutoGradedSubmissionInformation () {
-      // a Scribbling question has no auto-graded part: it's answered only by the drawing
+      // a Scribble question has no auto-graded part: it's answered only by the drawing
       return (this.questions[this.currentPage - 1].technology === 'qti' || this.questions[this.currentPage - 1].technology_iframe) && !this.isDiscussIt() &&
         !this.isScribbleQuestion() &&
         this.showSubmissionInformation &&
@@ -7561,7 +7561,7 @@ export default {
           : this.$noty.error(error.message)
       }
     },
-    // a part students answer that's graded automatically: not a text-only question (open-ended only) or a Scribbling one
+    // a part students answer that's graded automatically: not a text-only question (open-ended only) or a Scribble one
     hasAutoGradedPart () {
       const question = this.questions[this.currentPage - 1]
       return Boolean(question) && question.technology !== 'text' && !this.isScribbleQuestion()

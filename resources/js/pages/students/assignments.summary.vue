@@ -606,7 +606,7 @@ export default {
           if (question.open_ended_submission_type === 'file') {
             this.numberOfFileUploadQuestions++
           }
-          // a Scribbling question is answered only by its drawing (the open-ended submission)
+          // a Scribble question is answered only by its drawing (the open-ended submission)
           if (question.technology_iframe || (question.qti_json && !['forge', 'forge_iteration', 'scribble'].includes(question.qti_json_type))) {
             questionSubmissionRequired = true
             lastSubmitted = question.last_submitted === 'N/A' && typeof question.last_submitted !== 'undefined'

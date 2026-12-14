@@ -691,7 +691,7 @@
         >
           View {{ questionForm.solution_html ? 'Solution' : 'Answer' }}
         </b-button>
-        <!-- a Scribbling question has no answer, only its solution image: switch between it and the question -->
+        <!-- a Scribble question has no answer, only its solution image: switch between it and the question -->
         <b-button
           v-if="questionForm.technology === 'qti' && qtiQuestionType === 'scribble' && questionForm.solution_html"
           size="sm"
@@ -1802,7 +1802,7 @@
                     <b-form-radio v-model="qtiQuestionType" name="qti-question-type" value="scribble"
                                   @change="initQTIQuestionType($event)"
                     >
-                      Scribbling
+                      Scribble
                       <QuestionCircleTooltip id="scribbling-question-tooltip" />
                       <b-tooltip target="scribbling-question-tooltip"
                                  delay="250"
@@ -2948,7 +2948,7 @@
             An answer/solution to the question, and a hint for students may
             be optionally associated with the question.
           </p>
-          <!-- a link to a file is pasted into the text editors; a Scribbling question's solution is an image instead -->
+          <!-- a link to a file is pasted into the text editors; a Scribble question's solution is an image instead -->
           <CKEditorFileToLinkUploader v-if="activeTabIndex === 3 && qtiQuestionType !== 'scribble'"
                                       :upload-file-type="'secondary-content'"
                                       :tutorial-video-src="'https://customer-9mlff0qha6p39qdq.cloudflarestream.com/7fa7a91d78df24a66bf62c3e766d5058/iframe?poster=https%3A%2F%2Fcustomer-9mlff0qha6p39qdq.cloudflarestream.com%2F7fa7a91d78df24a66bf62c3e766d5058%2Fthumbnails%2Fthumbnail.jpg%3Ftime%3D%26height%3D600'"
@@ -3017,7 +3017,7 @@
                   Native question types already have the answer built into the question creation process.
                 </b-alert>
               </div>
-              <!-- a Scribbling question's solution is an image: uploaded, or drawn on the question's image -->
+              <!-- a Scribble question's solution is an image: uploaded, or drawn on the question's image -->
               <ScribbleSolutionEditor
                 v-if="editorGroup.id === 'solution_html' && qtiQuestionType === 'scribble'"
                 v-show="editorGroups.find(group => group.id === editorGroup.id).expanded"
@@ -5902,7 +5902,7 @@ export default {
           : ''
       this.questionForm.errors.clear()
       if (questionType !== 'scribble' && this.questionForm.open_ended_submission_type === 'scribble') {
-        // leaving Scribbling: other types aren't answered by drawing
+        // leaving Scribble: other types aren't answered by drawing
         this.questionForm.open_ended_submission_type = '0'
       }
       this.qtiJson = {}

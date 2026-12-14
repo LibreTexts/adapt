@@ -429,7 +429,7 @@ class QuestionBankController extends Controller
                 //a little confusing but it would be much more work and not a good idea to change question_type all over the place
                 $question_ids = $question_ids->where('question_type', $question_class);
             }
-            //Scribbling questions are native questions with no auto-graded part: students only draw an answer
+            //Scribble questions are native questions with no auto-graded part: students only draw an answer
             if ($question_content === 'auto_graded_only') {
                 $question_ids = $question_ids->where('technology', '<>', 'text')
                     ->where(function ($query) {
@@ -508,7 +508,7 @@ class QuestionBankController extends Controller
                     $questions[$key]->question_type = 'Discuss-it';
                 }
                 if ($questions[$key]->qti_json_type === 'scribble') {
-                    $questions[$key]->question_type = 'Scribbling';
+                    $questions[$key]->question_type = 'Scribble';
                 }
                 if ($questions[$key]->qti_json_type === 'flashcard') {
                     $questions[$key]->question_type = 'Flashcard';

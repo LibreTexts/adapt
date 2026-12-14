@@ -1,5 +1,5 @@
 <template>
-  <!-- the solution to a Scribbling question: an image the author uploads, or draws on the question's own image.
+  <!-- the solution to a Scribble question: an image the author uploads, or draws on the question's own image.
        It's kept as the question's solution HTML, so it's shown wherever solutions are shown. -->
   <div class="mt-2">
     <p class="small text-muted mb-2">

@@ -1,6 +1,6 @@
 <template>
   <!-- a window students draw their answer in (the "draw your answer" option on other question types);
-       with inline, right in the page under a Scribbling question's prompt;
+       with inline, right in the page under a Scribble question's prompt;
        with preview, in the page too but saving nothing, so instructors can see and try what students get;
        with solution, in the question editor: the author draws the solution and gets the drawing back -->
   <component :is="inPage ? 'div' : 'b-modal'"
@@ -26,7 +26,20 @@
                   :aria-label="option.title"
                   @click="useTool(option.value)"
         >
-          <b-icon :icon="option.icon" :scale="option.scale || 1" aria-hidden="true" />
+          <!-- this version of the icons has no eraser -->
+          <svg v-if="option.value === 'eraser'"
+               viewBox="0 0 16 16"
+               width="1em"
+               height="1em"
+               fill="currentColor"
+               aria-hidden="true"
+               class="b-icon bi"
+          >
+            <path
+              d="M8.09 1.65a1.5 1.5 0 0 1 2.12 0l4.14 4.14a1.5 1.5 0 0 1 0 2.12L8.6 13.66H13.5a.5.5 0 0 1 0 1H5.03a1.5 1.5 0 0 1-1.06-.44L1.65 11.9a1.5 1.5 0 0 1 0-2.12L8.09 1.65zM6.53 4.62 2.36 8.79a.5.5 0 0 0 0 .7l2.32 2.33a.5.5 0 0 0 .35.14h2.16l3.42-3.42-4.08-3.92z"
+            />
+          </svg>
+          <b-icon v-else :icon="option.icon" :scale="option.scale || 1" aria-hidden="true" />
         </b-button>
       </b-button-group>
       <span class="mr-3 mb-1 d-inline-flex align-items-center" role="group" aria-label="Ink color">
@@ -78,13 +91,17 @@
     </div>
     <div v-show="ready" ref="editorWrap" class="scribble-editor-wrap">
       <div ref="editorContainer" class="scribble-editor" :style="boxStyle" />
+      <div v-show="eraserRing.shown"
+           class="scribble-eraser-ring"
+           :style="{ left: `${eraserRing.x}px`, top: `${eraserRing.y}px`, width: `${eraserRing.size}px`, height: `${eraserRing.size}px` }"
+      />
     </div>
     <p v-show="ready && solution" class="small text-muted mt-2 mb-0">
       Draw the solution on the question's image, then <strong>Use as Solution</strong>.
     </p>
     <p v-show="ready && !preview && !solution" class="small text-muted mt-2 mb-0">
-      To erase a mark, choose <b-icon icon="cursor" aria-hidden="true" /> Select, click the mark, then
-      <b-icon icon="backspace" aria-hidden="true" />.
+      To erase, use the eraser and drag over what you want to erase, or choose
+      <b-icon icon="cursor" aria-hidden="true" /> Select, click a mark, then <b-icon icon="backspace" aria-hidden="true" />.
     </p>
     <div v-if="inline" v-show="ready" class="mt-2">
       <b-button variant="primary"
@@ -135,6 +152,86 @@ const MAX_SIDE = 2400
 // how much a small image may be enlarged to fill the drawing area
 const BOX_MAX_ENLARGE = 2
 
+// Erasing, as in a paint program: strokes are cut where the eraser passes; a line, an arrow or a text box it
+// touches is removed whole. Works on the drawing's state (image coordinates); true when something was erased.
+function eraseAt (state, point, radius) {
+  let changed = false
+  const markers = []
+  for (const marker of state.markers) {
+    const reach = radius + (marker.strokeWidth || 0) / 2
+    if (marker.typeName === 'FreehandMarker' && Array.isArray(marker.points)) {
+      const pieces = cutStroke(marker.points, point, reach, radius)
+      if (pieces === null) {
+        markers.push(marker)
+      } else {
+        changed = true
+        pieces.forEach(points => markers.push({ ...marker, points }))
+      }
+    } else if (['LineMarker', 'ArrowMarker'].includes(marker.typeName) && 'x1' in marker) {
+      if (distanceToSegment(point, { x: marker.x1, y: marker.y1 }, { x: marker.x2, y: marker.y2 }) <= reach) {
+        changed = true
+      } else {
+        markers.push(marker)
+      }
+    } else if ('left' in marker && 'width' in marker) {
+      const nearestX = Math.max(marker.left, Math.min(point.x, marker.left + marker.width))
+      const nearestY = Math.max(marker.top, Math.min(point.y, marker.top + marker.height))
+      if (Math.hypot(point.x - nearestX, point.y - nearestY) <= radius) {
+        changed = true
+      } else {
+        markers.push(marker)
+      }
+    } else {
+      markers.push(marker)
+    }
+  }
+  state.markers = markers
+  return changed
+}
+
+// the parts of a stroke left after erasing around point (null: the eraser didn't touch it)
+function cutStroke (points, point, reach, radius) {
+  if (!points.some((p, i) => i && distanceToSegment(point, points[i - 1], p) <= reach) &&
+    !(points.length === 1 && Math.hypot(points[0].x - point.x, points[0].y - point.y) <= reach)) {
+    return null
+  }
+  // points close together, so the cut follows the eraser rather than the stroke's original points
+  const step = Math.max(1, radius / 3)
+  const dense = [points[0]]
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]
+    const b = points[i]
+    const parts = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step)
+    for (let part = 1; part <= parts; part++) {
+      dense.push({ x: a.x + (b.x - a.x) * part / parts, y: a.y + (b.y - a.y) * part / parts })
+    }
+  }
+  const pieces = []
+  let piece = []
+  for (const p of dense) {
+    if (Math.hypot(p.x - point.x, p.y - point.y) <= reach) {
+      if (piece.length > 1) {
+        pieces.push(piece)
+      }
+      piece = []
+    } else {
+      piece.push(p)
+    }
+  }
+  if (piece.length > 1) {
+    pieces.push(piece)
+  }
+  return pieces
+}
+
+function distanceToSegment (p, a, b) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const lengthSquared = dx * dx + dy * dy
+  const t = lengthSquared ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared)) : 0
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+}
+
 export default {
   name: 'ScribbleModal',
   props: {
@@ -142,7 +239,7 @@ export default {
     assignmentId: { type: [Number, String], required: true },
     questionId: { type: [Number, String], required: true },
     userId: { type: [Number, String], required: true },
-    // a Scribbling question may have an image to draw on; other questions get a bare canvas
+    // a Scribble question may have an image to draw on; other questions get a bare canvas
     isScribbleQuestion: { type: Boolean, default: false },
     submitButtonActive: { type: Boolean, default: true },
     // in the page instead of a window, for instructors: nothing is kept or submitted
@@ -171,7 +268,8 @@ export default {
     reshaping: false,
     holderObserver: null,
     tool: 'FreehandMarker',
-    color: '#000000',
+    // red, so marks stand out on the image
+    color: '#c01c28',
     size: 'medium',
     canUndo: false,
     canRedo: false,
@@ -182,8 +280,19 @@ export default {
       { value: 'ArrowMarker', icon: 'arrow-up-right', title: 'Arrow' },
       { value: 'LineMarker', icon: 'slash', scale: 1.6, title: 'Straight line' },
       { value: 'TextMarker', icon: 'type', title: 'Text' },
+      { value: 'eraser', title: 'Eraser: drag over what you want to erase (S, M and L set its size)' },
       { value: 'select', icon: 'cursor', title: 'Select: click a mark, or drag a box around several' }
     ],
+    // erasing: the drawing being erased, whether it changed, and where the pointer was last
+    erasing: false,
+    eraseWork: null,
+    eraseChanged: false,
+    eraseLast: null,
+    eraseFrame: 0,
+    eraserRing: { shown: false, x: 0, y: 0, size: 0 },
+    // touch pointers on the drawing area, and pointers kept from marker.js (they would pan or zoom the image)
+    touchPointers: [],
+    blockedPointers: [],
     colors: [
       { value: '#000000', name: 'Black' },
       { value: '#1a5fb4', name: 'Blue' },
@@ -221,11 +330,28 @@ export default {
     }
   },
   mounted () {
+    // the image stays put: these listeners run before marker.js's, which would pan or zoom it
+    const container = this.$refs.editorContainer
+    container.addEventListener('wheel', this.keepWheelForPage, true)
+    container.addEventListener('pointerdown', this.onPointerDown, true)
+    container.addEventListener('pointermove', this.onPointerMove, true)
+    container.addEventListener('pointerup', this.onPointerUp, true)
+    container.addEventListener('pointercancel', this.onPointerUp, true)
+    container.addEventListener('pointerleave', this.hideEraserRing)
     if (this.inPage) {
       this.open()
     }
   },
   beforeDestroy () {
+    const container = this.$refs.editorContainer
+    if (container) {
+      container.removeEventListener('wheel', this.keepWheelForPage, true)
+      container.removeEventListener('pointerdown', this.onPointerDown, true)
+      container.removeEventListener('pointermove', this.onPointerMove, true)
+      container.removeEventListener('pointerup', this.onPointerUp, true)
+      container.removeEventListener('pointercancel', this.onPointerUp, true)
+      container.removeEventListener('pointerleave', this.hideEraserRing)
+    }
     this.close()
   },
   methods: {
@@ -384,6 +510,9 @@ export default {
       markerArea.targetHeight = this.imageSize.height
       markerArea.autoZoomOut = true
       markerArea.autoZoomIn = true
+      // the image always fills the drawing area: it can't be dragged around (marker.js pans an enlarged image when
+      // an empty spot is dragged)
+      markerArea.panTo = () => {}
       markerArea.addEventListener('areastatechange', () => this.updateState())
       markerArea.addEventListener('markerselect', () => this.updateState())
       markerArea.addEventListener('markerdeselect', () => this.updateState())
@@ -425,11 +554,133 @@ export default {
       this.tool = tool
       this.armTool()
     },
+    keepWheelForPage (event) {
+      // scrolling over the drawing scrolls the page instead of moving the image
+      event.stopPropagation()
+    },
+    onPointerDown (event) {
+      if (event.pointerType === 'touch') {
+        this.touchPointers.push(event.pointerId)
+      }
+      // a second finger (pinch), the middle button or Alt+drag would pan or zoom the image
+      const pansOrZooms = (event.pointerType === 'touch' && this.touchPointers.length > 1) ||
+        (event.pointerType !== 'touch' && (event.button === 1 || (event.button === 0 && event.altKey)))
+      if (pansOrZooms) {
+        this.blockedPointers.push(event.pointerId)
+        event.stopPropagation()
+        event.preventDefault()
+        return
+      }
+      if (this.tool === 'eraser' && this.markerArea && event.button === 0) {
+        event.stopPropagation()
+        event.preventDefault()
+        this.startErasing(event)
+      }
+    },
+    onPointerMove (event) {
+      if (this.blockedPointers.includes(event.pointerId)) {
+        event.stopPropagation()
+        return
+      }
+      if (this.tool === 'eraser') {
+        this.showEraserRing(event)
+        if (this.erasing) {
+          event.stopPropagation()
+          event.preventDefault()
+          this.eraseAlong(event)
+        }
+      }
+    },
+    onPointerUp (event) {
+      this.touchPointers = this.touchPointers.filter(id => id !== event.pointerId)
+      if (this.blockedPointers.includes(event.pointerId)) {
+        this.blockedPointers = this.blockedPointers.filter(id => id !== event.pointerId)
+        event.stopPropagation()
+        return
+      }
+      if (this.erasing) {
+        event.stopPropagation()
+        this.finishErasing()
+      }
+    },
+    // the image as it's shown: where a point on the screen is on the image, and how many image pixels a screen pixel is
+    imageOnScreen () {
+      const root = this.markerArea && this.markerArea.shadowRoot
+      const images = root ? [...root.querySelectorAll('img')] : []
+      const shown = images.map(img => img.getBoundingClientRect()).filter(rect => rect.width > 0)
+      const rect = shown.length
+        ? shown.reduce((largest, next) => next.width * next.height > largest.width * largest.height ? next : largest)
+        : this.$refs.editorContainer.getBoundingClientRect()
+      return { rect, scale: this.imageSize.width / rect.width }
+    },
+    eraserScreenRadius () {
+      return { small: 8, medium: 14, large: 28 }[this.size] || 14
+    },
+    showEraserRing (event) {
+      const wrap = this.$refs.editorWrap.getBoundingClientRect()
+      const size = this.eraserScreenRadius() * 2
+      this.eraserRing = { shown: true, x: event.clientX - wrap.left - size / 2, y: event.clientY - wrap.top - size / 2, size }
+    },
+    hideEraserRing () {
+      this.eraserRing = { ...this.eraserRing, shown: false }
+    },
+    startErasing (event) {
+      this.erasing = true
+      this.eraseChanged = false
+      this.eraseLast = null
+      // the drawing as it is before this erase, so Undo brings it back
+      this.markerArea.undoRedoManager && this.markerArea.undoRedoManager.addUndoStep(this.markerArea.getState())
+      this.eraseWork = JSON.parse(JSON.stringify(this.markerArea.getState()))
+      try {
+        this.$refs.editorContainer.setPointerCapture(event.pointerId)
+      } catch (error) {
+        // the pointer may already be gone
+      }
+      this.eraseAlong(event)
+    },
+    // erases along the way from the last point, so a fast stroke doesn't skip anything
+    eraseAlong (event) {
+      const { rect, scale } = this.imageOnScreen()
+      const point = { x: (event.clientX - rect.left) * scale, y: (event.clientY - rect.top) * scale }
+      const radius = this.eraserScreenRadius() * scale
+      const from = this.eraseLast || point
+      const steps = Math.max(1, Math.ceil(Math.hypot(point.x - from.x, point.y - from.y) / (radius / 2)))
+      for (let step = 1; step <= steps; step++) {
+        const at = { x: from.x + (point.x - from.x) * step / steps, y: from.y + (point.y - from.y) * step / steps }
+        if (eraseAt(this.eraseWork, at, radius)) {
+          this.eraseChanged = true
+        }
+      }
+      this.eraseLast = point
+      if (this.eraseChanged && !this.eraseFrame) {
+        this.eraseFrame = window.requestAnimationFrame(() => {
+          this.eraseFrame = 0
+          if (this.markerArea && this.erasing) {
+            this.markerArea.restoreState(JSON.parse(JSON.stringify(this.eraseWork)), false)
+          }
+        })
+      }
+    },
+    finishErasing () {
+      this.erasing = false
+      if (this.eraseFrame) {
+        window.cancelAnimationFrame(this.eraseFrame)
+        this.eraseFrame = 0
+      }
+      if (this.markerArea && this.eraseChanged) {
+        // one undo step for the whole erase
+        this.markerArea.restoreState(JSON.parse(JSON.stringify(this.eraseWork)), true)
+        this.markerArea.switchToSelectMode()
+      }
+      this.eraseWork = null
+      this.eraseLast = null
+      this.updateState()
+    },
     armTool () {
       if (!this.markerArea) {
         return
       }
-      if (this.tool === 'select') {
+      if (this.tool === 'select' || this.tool === 'eraser') {
         this.markerArea.switchToSelectMode()
         return
       }
@@ -606,6 +857,10 @@ export default {
 </script>
 
 <style scoped>
+.scribble-editor-wrap {
+  position: relative;
+}
+
 .scribble-editor {
   /* fitBox sets the size to the image's shape; this is until it does */
   width: 100%;
@@ -613,8 +868,17 @@ export default {
   max-width: 100%;
   margin: 0 auto;
   border: 1px solid #ced4da;
-  background: #f1f3f5;
+  background: #fff;
   overflow: hidden;
+  touch-action: none;
+}
+
+.scribble-eraser-ring {
+  position: absolute;
+  border: 1px solid #495057;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.4);
+  pointer-events: none;
 }
 
 .scribble-swatch {

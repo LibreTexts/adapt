@@ -15,8 +15,8 @@ use PHPUnit\Framework\Attributes\Test as TestAttribute;
 use Tests\TestCase;
 
 /**
- * Scribbling: the "scribble" open-ended submission type (a drawing saved as a PNG file submission) and the
- * Scribbling question type (a bare canvas, or an image the instructor uploads to draw over).
+ * Scribble: the "scribble" open-ended submission type (a drawing saved as a PNG file submission) and the
+ * Scribble question type (a bare canvas, or an image the instructor uploads to draw over).
  */
 class ScribbleTest extends TestCase
 {
@@ -89,7 +89,7 @@ class ScribbleTest extends TestCase
     {
         return ['question_type' => 'assessment',
             'public' => 0,
-            'title' => 'Scribbling question',
+            'title' => 'Scribble question',
             'author' => 'Instructor Name',
             'license' => 'publicdomain',
             'technology' => 'qti',
@@ -200,7 +200,7 @@ class ScribbleTest extends TestCase
             ->patchJson("/api/assignments/{$this->assignment->id}/questions/{$question->id}/update-open-ended-submission-type",
                 ['open_ended_submission_type' => 'file'])
             ->assertJson(['type' => 'error',
-                'message' => 'Scribbling questions are answered by drawing, so their submission type stays Scribble.']);
+                'message' => 'Scribble questions are answered by drawing, so their submission type stays Scribble.']);
     }
 
     #[TestAttribute]
@@ -295,7 +295,7 @@ class ScribbleTest extends TestCase
     {
         $this->actingAs($this->user)
             ->getJson("/api/scribble/questions/{$this->question->id}/background")
-            ->assertJson(['type' => 'error', 'message' => 'This is not a Scribbling question.']);
+            ->assertJson(['type' => 'error', 'message' => 'This is not a Scribble question.']);
     }
 
     /**
@@ -341,7 +341,7 @@ class ScribbleTest extends TestCase
         $found = $this->searchQuestions(['technology' => 'qti', 'qti_content_type' => 'scribble', 'question_type' => 'scribble']);
         $this->assertArrayHasKey($scribbling->id, $found);
         $this->assertArrayNotHasKey($multiple_choice->id, $found);
-        $this->assertEquals('Scribbling', $found[$scribbling->id]);
+        $this->assertEquals('Scribble', $found[$scribbling->id]);
     }
 
     #[TestAttribute]
@@ -349,10 +349,10 @@ class ScribbleTest extends TestCase
     {
         [$scribbling, $multiple_choice] = $this->searchableQuestions();
         $this->assertDatabaseHas('formatted_question_types', ['question_id' => $scribbling->id,
-            'formatted_question_type' => 'Scribbling']);
+            'formatted_question_type' => 'Scribble']);
         $this->assertDatabaseHas('formatted_question_type_technology', ['technology' => 'qti',
-            'formatted_question_type' => 'Scribbling']);
-        $found = $this->searchQuestions(['technology' => 'qti', 'qti_content_type' => 'all', 'question_type' => 'Scribbling']);
+            'formatted_question_type' => 'Scribble']);
+        $found = $this->searchQuestions(['technology' => 'qti', 'qti_content_type' => 'all', 'question_type' => 'Scribble']);
         $this->assertArrayHasKey($scribbling->id, $found);
         $this->assertArrayNotHasKey($multiple_choice->id, $found);
     }
@@ -386,5 +386,16 @@ class ScribbleTest extends TestCase
         $found = $this->searchQuestions(['technology' => 'qti', 'qti_content_type' => 'basic', 'qti_question_type' => 'basic']);
         $this->assertArrayHasKey($scribbling->id, $found);
         $this->assertArrayHasKey($multiple_choice->id, $found);
+    }
+
+    #[TestAttribute]
+    public function a_scribble_question_is_listed_as_scribble_only()
+    {
+        $value = (object)['technology' => 'qti', 'qti_json' => json_encode(['questionType' => 'scribble', 'canvas' => 'blank']),
+            'open_ended_submission_type' => 'scribble'];
+        $this->assertEquals('Scribble', \App\Helpers\Helper::getSubmissionType($value));
+        $value = (object)['technology' => 'qti', 'qti_json' => json_encode(['questionType' => 'multiple_choice']),
+            'open_ended_submission_type' => 'file'];
+        $this->assertEquals('multiple choice, File', \App\Helpers\Helper::getSubmissionType($value));
     }
 }

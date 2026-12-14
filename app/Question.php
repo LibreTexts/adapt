@@ -3920,7 +3920,7 @@ class Question extends Model
                 $formatted_question_type = 'Matching';
                 break;
             case('scribble'):
-                $formatted_question_type = 'Scribbling';
+                $formatted_question_type = 'Scribble';
                 break;
             default:
                 $formatted_question_type = str_replace('_', ' ', $this->qti_json_type);
@@ -4094,7 +4094,7 @@ class Question extends Model
     }
 
     /**
-     * Scribbling questions are answered only by drawing, so in an assignment their open-ended type is always scribble
+     * Scribble questions are answered only by drawing, so in an assignment their open-ended type is always scribble
      *
      * @param $open_ended_submission_type
      * @return mixed
