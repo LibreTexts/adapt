@@ -2720,7 +2720,7 @@ class Question extends Model
     {
         $dom = new DOMDocument();
         libxml_use_internal_errors(true);
-        @$dom->loadHTML($body);
+        self::loadUtf8Html($dom, $body);
         libxml_clear_errors();
         $selector = new \DOMXPath($dom);
 
@@ -2942,12 +2942,26 @@ class Question extends Model
         return $response;
     }
 
+    /**
+     * Loads HTML into a DOMDocument as UTF-8. Without saying so, loadHTML reads it as ISO-8859-1, so every non-ASCII
+     * character (a non-breaking space, é, ×) comes back as two or three wrong ones ("Â ", "Ã©"), and more each time the
+     * HTML is opened and saved again.
+     *
+     * @param DOMDocument $dom
+     * @param string $html
+     * @return void
+     */
+    public static function loadUtf8Html(DOMDocument $dom, string $html): void
+    {
+        @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+    }
+
     public
     function cleanUpExtraHtml(DOMDocument $dom, $html): ?string
     {
         libxml_use_internal_errors(true);
         $html = $this->addTimeToS3Files($html, $dom);
-        @$dom->loadHTML($html);
+        self::loadUtf8Html($dom, $html);
         libxml_clear_errors();
         $selector = new \DOMXPath($dom);
         foreach ($selector->query('//h2[contains(attribute::class, "editable")]') as $e) {
