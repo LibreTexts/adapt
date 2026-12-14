@@ -17,6 +17,31 @@ use Illuminate\Support\Facades\Storage;
 
 class Course extends Model
 {
+    // the Canvas sync is shown to instructors from this time on (Pacific time); before then only to the schools below
+    const CANVAS_SYNC_SHOWN_FROM = '2026-12-28 05:00:00';
+    const CANVAS_SYNC_SHOWN_FROM_TIME_ZONE = 'America/Los_Angeles';
+    const CANVAS_SYNC_EARLY_SCHOOL_IDS = [1450];
+
+    /**
+     * Whether instructors see the Canvas sync for a course: from CANVAS_SYNC_SHOWN_FROM on, before then for the
+     * early schools, and always for a course whose sync is already on (so it can be seen and turned off).
+     *
+     * @param int|null $school_id
+     * @param int|bool|null $lms_sync_enabled
+     * @return bool
+     */
+    public static function canvasSyncShownFor($school_id, $lms_sync_enabled): bool
+    {
+        return (int)$lms_sync_enabled === 1
+            || in_array((int)$school_id, self::CANVAS_SYNC_EARLY_SCHOOL_IDS)
+            || Carbon::now()->gte(Carbon::parse(self::CANVAS_SYNC_SHOWN_FROM, self::CANVAS_SYNC_SHOWN_FROM_TIME_ZONE));
+    }
+
+    public function canvasSyncShown(): bool
+    {
+        return self::canvasSyncShownFor($this->school_id, $this->lms_sync_enabled);
+    }
+
     /**
      * The attributes that are mass assignable.
      *
@@ -1054,7 +1079,11 @@ class Course extends Model
                             });
                     })
                     ->orderBy('course_orders.order')
-                    ->get();
+                    ->get()
+                    ->map(function ($course) {
+                        $course->canvas_sync_shown = self::canvasSyncShownFor($course->school_id, $course->lms_sync_enabled);
+                        return $course;
+                    });
 
 
             case(4):

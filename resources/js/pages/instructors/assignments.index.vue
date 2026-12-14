@@ -1201,7 +1201,9 @@
                     <a href="#" @click.prevent="$bvModal.show('modal-lms-linking-process')">Learn more about the
                       linking process.</a>
                   </div>
-                  <CanvasSyncSettings :key="`canvas-sync-settings-${course.id}`"
+                  <!-- not shown before the sync's release date, except to the early schools (the server decides) -->
+                  <CanvasSyncSettings v-if="course.canvas_sync_shown"
+                                      :key="`canvas-sync-settings-${course.id}`"
                                       ref="canvasSyncSettings"
                                       :course-id="+course.id"
                                       @check-late-penalties="checkCanvasLatePenalties"

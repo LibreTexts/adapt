@@ -1831,6 +1831,7 @@ class CourseController extends Controller
                 'lms_error' => $lms_error,
                 'lms_reconnect' => $lms_reconnect ?? false,
                 'lms_course_id' => $course->lms_course_id,
+                'canvas_sync_shown' => $course->canvasSyncShown(),
                 'lms_only_entry' => $course->lms_only_entry,
                 'adapt_enrollment_notification_date' => $course->adapt_enrollment_notification_date,
                 'lms_has_api_key' => $course->lms_has_api_key,

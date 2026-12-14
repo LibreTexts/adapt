@@ -716,14 +716,17 @@
                   <span v-if="course.lms_course_id">
                     This course is linked to the Canvas course
                     <strong v-if="course.lms_course_name">{{ course.lms_course_name }}</strong><span v-else>(name not known yet: open the course's properties to look it up)</span>.
-                    <span v-if="parseInt(course.lms_sync_enabled) === 1">The Canvas sync is on.</span>
-                    <span v-else>The Canvas sync is off.</span>
+                    <template v-if="course.canvas_sync_shown">
+                      <span v-if="parseInt(course.lms_sync_enabled) === 1">The Canvas sync is on.</span>
+                      <span v-else>The Canvas sync is off.</span>
+                    </template>
                   </span>
                   <span v-else-if="parseInt(course.has_lti_linked_assignments) === 1">
                     This course's assignments are linked to your LMS one at a time<span v-if="course.lms_course_name">
                       (in <strong>{{ course.lms_course_name }}</strong>)</span>, so students can open them there and
-                    their scores are sent back. If your school has connected ADAPT to Canvas through the Canvas API, you
-                    can also link the whole course in Course Properties to use the two-way Canvas sync.
+                    their scores are sent back.<span v-if="course.canvas_sync_shown"> If your school has connected ADAPT
+                      to Canvas through the Canvas API, you can also link the whole course in Course Properties to use
+                      the two-way Canvas sync.</span>
                   </span>
                   <span v-else>
                     This course is set up for your LMS, but none of its assignments are linked to it yet.
