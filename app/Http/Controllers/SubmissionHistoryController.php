@@ -40,9 +40,13 @@ class SubmissionHistoryController extends Controller
         try {
             $response['type'] = 'error';
             $user = User::find($request->user_id);
-            $authorized = Gate::inspect('submissionArray', [$Submission, $assignment]);
-            if (!$authorized->allowed()) {
-                $response['message'] = $authorized->message();
+            $authorized = Gate::inspect('submissionArray', [$Submission, $assignment, (int)$request->user_id]);
+            if (!$authorized->allowed() || !$user) {
+                $response['message'] = $authorized->allowed() ? 'That student could not be found.' : $authorized->message();
+                return $response;
+            }
+            if (!$assignment->questions->contains('id', $question->id)) {
+                $response['message'] = 'That question is not in this assignment.';
                 return $response;
             }
             $question_revision_id = AssignmentSyncQuestion::where('assignment_id', $assignment->id)

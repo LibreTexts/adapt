@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Assignment;
+use App\Helpers\RubricEditPermission;
 use App\User;
 use App\Submission;
 use App\Question;
@@ -66,10 +67,16 @@ class SubmissionPolicy
      * @param Assignment $assignment
      * @return Response
      */
-    public function submissionArray(User $user, Submission $submission, Assignment $assignment): Response
+    public function submissionArray(User $user, Submission $submission, Assignment $assignment, int $student_user_id): Response
     {
-
-        return $assignment->course->enrollments->contains('user_id', $user->id) || $assignment->course->ownsCourseOrIsCoInstructor($user->id)
+        $course = $assignment->course;
+        $can_grade = RubricEditPermission::canGradeAssignment($user, $assignment);
+        // students see their own; instructors and graders (not blocked from the assignment) see their students',
+        // and their own when they try the assignment
+        $allowed = (int)$student_user_id === (int)$user->id
+            ? $course->enrollments->contains('user_id', $user->id) || $can_grade
+            : $can_grade && $course->enrollments->contains('user_id', $student_user_id);
+        return $allowed
             ? Response::allow()
             : Response::deny("You are not allowed to access that submission array.");
 

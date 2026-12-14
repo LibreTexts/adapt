@@ -176,13 +176,17 @@ class SubmissionController extends Controller
 
         try {
             $response['type'] = 'error';
-            $authorized = Gate::inspect('submissionArray', [$Submission, $assignment]);
+            $user_id = (int)$request->user_id;
+            $authorized = Gate::inspect('submissionArray', [$Submission, $assignment, $user_id]);
             if (!$authorized->allowed()) {
                 $response['message'] = $authorized->message();
                 return $response;
             }
+            if (!$assignment->questions->contains('id', $question->id)) {
+                $response['message'] = 'That question is not in this assignment.';
+                return $response;
+            }
             $submission_history_id = $request->submission_history_id;
-            $user_id = $request->user_id;
             $submission = $Submission->where('user_id', $user_id)
                 ->where('assignment_id', $assignment->id)
                 ->where('question_id', $question->id)
@@ -194,7 +198,16 @@ class SubmissionController extends Controller
             }
 
             if ($submission_history_id) {
-                $submission = SubmissionHistory::find($submission_history_id);
+                // only a past version of this same submission
+                $submission = SubmissionHistory::where('id', $submission_history_id)
+                    ->where('user_id', $user_id)
+                    ->where('assignment_id', $assignment->id)
+                    ->where('question_id', $question->id)
+                    ->first();
+                if (!$submission) {
+                    $response['message'] = 'That submission could not be found.';
+                    return $response;
+                }
             }
             $submission_array = (new Submission())->getSubmissionArray($assignment, $question, $submission, false);
             $response['type'] = 'success';
