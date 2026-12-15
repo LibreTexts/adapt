@@ -3516,6 +3516,7 @@
                                      :question-id="+questions[currentPage-1].id"
                                      :user-id="+user.id"
                                      is-scribble-question
+                                     :student-upload="scribbleCanvas() === 'upload'"
                                      :submit-button-active="Boolean(submitButtonActive)"
                                      @uploaded="scribbleUploaded"
                       />
@@ -7565,6 +7566,15 @@ export default {
     hasAutoGradedPart () {
       const question = this.questions[this.currentPage - 1]
       return Boolean(question) && question.technology !== 'text' && !this.isScribbleQuestion()
+    },
+    // what a Scribble question's students draw on: blank, image or upload (they upload an image, then draw on it)
+    scribbleCanvas () {
+      const question = this.questions[this.currentPage - 1]
+      try {
+        return JSON.parse(question.qti_json).canvas || 'blank'
+      } catch (error) {
+        return 'blank'
+      }
     },
     isScribbleQuestion () {
       const question = this.questions[this.currentPage - 1]

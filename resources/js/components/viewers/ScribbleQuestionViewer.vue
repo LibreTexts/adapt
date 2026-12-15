@@ -10,6 +10,9 @@
       <p v-else-if="canvas === 'image'" class="text-muted small">
         The image students draw on couldn't be shown.
       </p>
+      <p v-else-if="canvas === 'upload'" class="text-muted small">
+        Each student uploads their own image and draws on it.
+      </p>
     </template>
     <p v-else-if="canvas === 'image' && !backgroundPreviewUrl && !questionId" class="text-muted small">
       Upload the image students draw on to see it here.
@@ -22,6 +25,7 @@
                    :user-id="user ? user.id : 0"
                    :is-scribble-question="canvas === 'image'"
                    :background-src="canvas === 'image' ? backgroundPreviewUrl : ''"
+                   :student-upload="canvas === 'upload'"
     />
   </div>
 </template>
@@ -53,7 +57,7 @@ export default {
       return this.user && +this.user.role === 3
     },
     canvas () {
-      return this.qtiJson.canvas === 'image' ? 'image' : 'blank'
+      return ['image', 'upload'].includes(this.qtiJson.canvas) ? this.qtiJson.canvas : 'blank'
     }
   },
   mounted () {

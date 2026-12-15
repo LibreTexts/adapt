@@ -15,79 +15,95 @@
     <div v-show="errorMessage" class="alert alert-danger" role="alert">
       {{ errorMessage }}
     </div>
-    <div v-show="ready" class="scribble-tools d-flex flex-wrap align-items-center mb-2">
-      <b-button-group size="sm" class="mr-3 mb-1" aria-label="Drawing tools">
-        <b-button v-for="option in tools"
-                  :key="option.value"
-                  v-b-tooltip.hover
-                  :pressed="tool === option.value"
-                  variant="outline-secondary"
-                  :title="option.title"
-                  :aria-label="option.title"
-                  @click="useTool(option.value)"
-        >
-          <!-- this version of the icons has no eraser -->
-          <svg v-if="option.value === 'eraser'"
-               viewBox="0 0 16 16"
-               width="1em"
-               height="1em"
-               fill="currentColor"
-               aria-hidden="true"
-               class="b-icon bi"
+    <!-- Upload file and draw: first the image, then the drawing tools on it -->
+    <div v-show="choosingImage" class="scribble-choose-image">
+      <input ref="studentImageInput"
+             type="file"
+             accept="image/*"
+             class="d-none"
+             aria-label="The image to draw on"
+             @change="useStudentImage"
+      >
+      <b-button variant="primary" size="sm" :disabled="saving" @click="$refs.studentImageInput.click()">
+        Upload an Image
+      </b-button>
+    </div>
+    <!-- a wrapper does the hiding: d-flex's display: flex !important would win over v-show -->
+    <div v-show="ready">
+      <div class="scribble-tools d-flex flex-wrap align-items-center mb-2">
+        <b-button-group size="sm" class="mr-3 mb-1" aria-label="Drawing tools">
+          <b-button v-for="option in tools"
+                    :key="option.value"
+                    v-b-tooltip.hover
+                    :pressed="tool === option.value"
+                    variant="outline-secondary"
+                    :title="option.title"
+                    :aria-label="option.title"
+                    @click="useTool(option.value)"
           >
-            <path
-              d="M8.09 1.65a1.5 1.5 0 0 1 2.12 0l4.14 4.14a1.5 1.5 0 0 1 0 2.12L8.6 13.66H13.5a.5.5 0 0 1 0 1H5.03a1.5 1.5 0 0 1-1.06-.44L1.65 11.9a1.5 1.5 0 0 1 0-2.12L8.09 1.65zM6.53 4.62 2.36 8.79a.5.5 0 0 0 0 .7l2.32 2.33a.5.5 0 0 0 .35.14h2.16l3.42-3.42-4.08-3.92z"
-            />
-          </svg>
-          <b-icon v-else :icon="option.icon" :scale="option.scale || 1" aria-hidden="true" />
-        </b-button>
-      </b-button-group>
-      <span class="mr-3 mb-1 d-inline-flex align-items-center" role="group" aria-label="Ink color">
-        <button v-for="swatch in colors"
-                :key="swatch.value"
-                type="button"
-                class="scribble-swatch"
-                :class="{ active: color === swatch.value }"
-                :style="{ backgroundColor: swatch.value }"
-                :aria-label="`${swatch.name} ink`"
-                :aria-pressed="color === swatch.value ? 'true' : 'false'"
-                :title="swatch.name"
-                @click="useColor(swatch.value)"
-        />
-      </span>
-      <b-button-group size="sm" class="mr-3 mb-1" aria-label="Line and text size">
-        <b-button v-for="option in sizes"
-                  :key="option.value"
-                  :pressed="size === option.value"
-                  variant="outline-secondary"
-                  :aria-label="`${option.name} lines and text`"
-                  @click="useSize(option.value)"
-        >
-          {{ option.label }}
-        </b-button>
-      </b-button-group>
-      <b-button-group size="sm" class="mb-1" aria-label="Edit">
-        <b-button v-b-tooltip.hover title="Undo" aria-label="Undo" variant="outline-secondary"
-                  :disabled="!canUndo" @click="undo"
-        >
-          <b-icon icon="arrow-counterclockwise" aria-hidden="true" />
-        </b-button>
-        <b-button v-b-tooltip.hover title="Redo" aria-label="Redo" variant="outline-secondary"
-                  :disabled="!canRedo" @click="redo"
-        >
-          <b-icon icon="arrow-clockwise" aria-hidden="true" />
-        </b-button>
-        <b-button v-b-tooltip.hover title="Delete the selected marks" aria-label="Delete the selected marks"
-                  variant="outline-secondary" :disabled="!hasSelection" @click="deleteSelected"
-        >
-          <b-icon icon="backspace" aria-hidden="true" />
-        </b-button>
-        <b-button v-b-tooltip.hover title="Start over" aria-label="Start over" variant="outline-secondary"
-                  :disabled="!hasMarks" @click="startOver"
-        >
-          <b-icon icon="trash" aria-hidden="true" />
-        </b-button>
-      </b-button-group>
+            <!-- this version of the icons has no eraser -->
+            <svg v-if="option.value === 'eraser'"
+                 viewBox="0 0 16 16"
+                 width="1em"
+                 height="1em"
+                 fill="currentColor"
+                 aria-hidden="true"
+                 class="b-icon bi"
+            >
+              <path
+                d="M8.09 1.65a1.5 1.5 0 0 1 2.12 0l4.14 4.14a1.5 1.5 0 0 1 0 2.12L8.6 13.66H13.5a.5.5 0 0 1 0 1H5.03a1.5 1.5 0 0 1-1.06-.44L1.65 11.9a1.5 1.5 0 0 1 0-2.12L8.09 1.65zM6.53 4.62 2.36 8.79a.5.5 0 0 0 0 .7l2.32 2.33a.5.5 0 0 0 .35.14h2.16l3.42-3.42-4.08-3.92z"
+              />
+            </svg>
+            <b-icon v-else :icon="option.icon" :scale="option.scale || 1" aria-hidden="true" />
+          </b-button>
+        </b-button-group>
+        <span class="mr-3 mb-1 d-inline-flex align-items-center" role="group" aria-label="Ink color">
+          <button v-for="swatch in colors"
+                  :key="swatch.value"
+                  type="button"
+                  class="scribble-swatch"
+                  :class="{ active: color === swatch.value }"
+                  :style="{ backgroundColor: swatch.value }"
+                  :aria-label="`${swatch.name} ink`"
+                  :aria-pressed="color === swatch.value ? 'true' : 'false'"
+                  :title="swatch.name"
+                  @click="useColor(swatch.value)"
+          />
+        </span>
+        <b-button-group size="sm" class="mr-3 mb-1" aria-label="Line and text size">
+          <b-button v-for="option in sizes"
+                    :key="option.value"
+                    :pressed="size === option.value"
+                    variant="outline-secondary"
+                    :aria-label="`${option.name} lines and text`"
+                    @click="useSize(option.value)"
+          >
+            {{ option.label }}
+          </b-button>
+        </b-button-group>
+        <b-button-group size="sm" class="mb-1" aria-label="Edit">
+          <b-button v-b-tooltip.hover title="Undo" aria-label="Undo" variant="outline-secondary"
+                    :disabled="!canUndo" @click="undo"
+          >
+            <b-icon icon="arrow-counterclockwise" aria-hidden="true" />
+          </b-button>
+          <b-button v-b-tooltip.hover title="Redo" aria-label="Redo" variant="outline-secondary"
+                    :disabled="!canRedo" @click="redo"
+          >
+            <b-icon icon="arrow-clockwise" aria-hidden="true" />
+          </b-button>
+          <b-button v-b-tooltip.hover title="Delete the selected marks" aria-label="Delete the selected marks"
+                    variant="outline-secondary" :disabled="!hasSelection" @click="deleteSelected"
+          >
+            <b-icon icon="backspace" aria-hidden="true" />
+          </b-button>
+          <b-button v-b-tooltip.hover title="Start over" aria-label="Start over" variant="outline-secondary"
+                    :disabled="!hasMarks" @click="startOver"
+          >
+            <b-icon icon="trash" aria-hidden="true" />
+          </b-button>
+        </b-button-group>
+      </div>
     </div>
     <div v-show="ready" ref="editorWrap" class="scribble-editor-wrap">
       <div ref="editorContainer" class="scribble-editor" :style="boxStyle" />
@@ -99,6 +115,11 @@
     <p v-show="ready && solution" class="small text-muted mt-2 mb-0">
       Draw the solution on the question's image, then <strong>Use as Solution</strong>.
     </p>
+    <div v-show="ready && studentUpload" class="mt-2">
+      <b-button size="sm" variant="outline-primary" :disabled="saving" @click="chooseDifferentImage">
+        Use a Different Image
+      </b-button>
+    </div>
     <p v-show="ready && !preview && !solution" class="small text-muted mt-2 mb-0">
       To erase, use the eraser and drag over what you want to erase, or choose
       <b-icon icon="cursor" aria-hidden="true" /> Select, click a mark, then <b-icon icon="backspace" aria-hidden="true" />.
@@ -149,6 +170,8 @@ const BLANK_HEIGHT = 1000
 const BLANK_WIDEST = 4
 // a very large background is scaled down so the saved PNG stays a reasonable size
 const MAX_SIDE = 2400
+// Upload file and draw: an uploaded image (a phone photo can be 4000 pixels wide or more) is scaled down to this width
+const UPLOAD_MAX_WIDTH = 1600
 // how much a small image may be enlarged to fill the drawing area
 const BOX_MAX_ENLARGE = 2
 
@@ -249,12 +272,16 @@ export default {
     // in the page, in the question editor: the author's drawing is handed back (drawn), not submitted
     solution: { type: Boolean, default: false },
     // the image to draw on, when it's known here (an editor's upload not saved yet); otherwise it's fetched
-    backgroundSrc: { type: String, default: '' }
+    backgroundSrc: { type: String, default: '' },
+    // Upload file and draw: the student uploads the image (a photo of their work, say), then draws on it
+    studentUpload: { type: Boolean, default: false }
   },
   data: () => ({
     // the drawing so far, kept only while the student stays on the page (closing the window and opening it again
     // brings it back); nothing is kept in the browser, so leaving the page without submitting loses it
     draft: null,
+    // the image the student uploaded (Upload file and draw), kept while they stay on the page like the drawing
+    uploadedSrc: '',
     ready: false,
     saving: false,
     loadingMessage: '',
@@ -280,6 +307,7 @@ export default {
       { value: 'ArrowMarker', icon: 'arrow-up-right', title: 'Arrow' },
       { value: 'LineMarker', icon: 'slash', scale: 1.6, title: 'Straight line' },
       { value: 'TextMarker', icon: 'type', title: 'Text' },
+      { value: 'CalloutMarker', icon: 'chat-square-text', title: 'Callout: text in a bubble that points to a spot' },
       { value: 'eraser', title: 'Eraser: drag over what you want to erase (S, M and L set its size)' },
       { value: 'select', icon: 'cursor', title: 'Select: click a mark, or drag a box around several' }
     ],
@@ -308,6 +336,10 @@ export default {
   computed: {
     modalAttributes () {
       return { id: this.modalId, title: 'Scribble Your Answer', size: 'xl', noCloseOnBackdrop: true }
+    },
+    // Upload file and draw, before the image is chosen
+    choosingImage () {
+      return this.studentUpload && !this.uploadedSrc && !this.loadingMessage
     },
     inPage () {
       return this.preview || this.inline || this.solution
@@ -361,6 +393,11 @@ export default {
       }
       this.errorMessage = ''
       this.ready = false
+      if (this.studentUpload && !this.uploadedSrc) {
+        // first the image: the drawing tools open once it's chosen
+        this.loadingMessage = ''
+        return
+      }
       this.loadingMessage = 'Getting the canvas ready...'
       try {
         this.targetImageSrc = await this.getTargetImageSrc()
@@ -440,6 +477,9 @@ export default {
     },
     async getTargetImageSrc () {
       this.isBlank = false
+      if (this.studentUpload) {
+        return this.fitImage(this.uploadedSrc, UPLOAD_MAX_WIDTH)
+      }
       if (this.backgroundSrc) {
         return this.fitImage(this.backgroundSrc)
       }
@@ -482,9 +522,9 @@ export default {
       return canvas.toDataURL('image/png')
     },
     // a white page under the image (transparent PNGs would otherwise save with black behind them), scaled down if huge
-    async fitImage (src) {
+    async fitImage (src, maxWidth = MAX_SIDE) {
       const img = await this.loadImage(src)
-      const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight))
+      const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight), maxWidth / img.naturalWidth)
       const canvas = document.createElement('canvas')
       canvas.width = Math.round(img.naturalWidth * scale)
       canvas.height = Math.round(img.naturalHeight * scale)
@@ -519,7 +559,7 @@ export default {
       markerArea.addEventListener('pointerup', () => setTimeout(() => this.updateState(), 0))
       markerArea.addEventListener('markercreate', () => {
         // drawing, arrows and lines stay on, so several strokes don't need several clicks
-        if (this.tool !== 'TextMarker') {
+        if (!['TextMarker', 'CalloutMarker'].includes(this.tool)) {
           setTimeout(() => this.armTool(), 0)
         }
         setTimeout(() => {
@@ -691,7 +731,12 @@ export default {
       }
     },
     applyColor (editor) {
-      if ('color' in editor) {
+      if (editor.marker && editor.marker.typeName === 'CalloutMarker') {
+        // the text and the bubble's outline in the color; a white bubble, so it can be read over any image
+        editor.color = this.color
+        editor.strokeColor = this.color
+        editor.fillColor = '#ffffff'
+      } else if ('color' in editor) {
         editor.color = this.color // text
       } else if ('strokeColor' in editor) {
         editor.strokeColor = this.color // drawing, arrows, lines
@@ -778,8 +823,56 @@ export default {
     },
     // the marks that count as an answer: a text box left empty doesn't
     hasAnswer () {
-      return this.markerArea.getState().markers
-        .some(marker => marker.typeName !== 'TextMarker' || (marker.text || '').trim())
+      // Upload file and draw: the uploaded image (a photo of their work) is an answer even without marks
+      return Boolean(this.studentUpload && this.uploadedSrc) || this.markerArea.getState().markers
+        .some(marker => !['TextMarker', 'CalloutMarker'].includes(marker.typeName) || (marker.text || '').trim())
+    },
+    async useStudentImage (event) {
+      const file = event.target.files[0]
+      event.target.value = ''
+      if (!file) {
+        return
+      }
+      this.errorMessage = ''
+      if (!/^image\//.test(file.type)) {
+        this.errorMessage = 'Please choose an image, such as a photo (JPEG) or a PNG.'
+        return
+      }
+      let src
+      try {
+        src = await new Promise((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(reader.result)
+          reader.onerror = () => reject(new Error('read'))
+          reader.readAsDataURL(file)
+        })
+        // only an image the browser can show can be drawn on (some phones' HEIC photos can't be, outside Safari)
+        await this.loadImage(src)
+      } catch (error) {
+        this.errorMessage = 'That image could not be opened here.  Please try a JPEG or PNG.'
+        return
+      }
+      this.close()
+      this.draft = null
+      this.uploadedSrc = src
+      await this.open()
+    },
+    async chooseDifferentImage () {
+      const drawn = this.markerArea && this.markerArea.getState().markers.length
+      if (drawn) {
+        const confirmed = await this.$bvModal.msgBoxConfirm('What you drew on this image will be lost.', {
+          title: 'Use a different image?',
+          okTitle: 'Use a Different Image',
+          okVariant: 'danger',
+          cancelTitle: 'Cancel',
+          buttonSize: 'sm',
+          size: 'md'
+        })
+        if (!confirmed) {
+          return
+        }
+      }
+      this.$refs.studentImageInput.click()
     },
     async useAsSolution () {
       if (!this.markerArea) {

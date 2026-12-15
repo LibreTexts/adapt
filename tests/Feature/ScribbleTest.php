@@ -170,7 +170,8 @@ class ScribbleTest extends TestCase
     #[TestAttribute]
     public function a_valid_scribbling_question_passes_validation()
     {
-        foreach ([$this->scribbleQtiJson('blank'), $this->scribbleQtiJson('image', 'uploads/images/abc123.png')] as $qti_json) {
+        foreach ([$this->scribbleQtiJson('blank'), $this->scribbleQtiJson('image', 'uploads/images/abc123.png'),
+                     $this->scribbleQtiJson('upload')] as $qti_json) {
             $response = $this->actingAs($this->user)
                 ->postJson('/api/questions', $this->newQuestionData($qti_json));
             $this->assertArrayNotHasKey('qti_json', $response->json('errors') ?? []);
@@ -279,6 +280,15 @@ class ScribbleTest extends TestCase
         $this->actingAs($other_grader)
             ->getJson("/api/scribble/questions/{$question->id}/background")
             ->assertJson(['type' => 'error', 'message' => 'You are not allowed to see the image for this question.']);
+    }
+
+    #[TestAttribute]
+    public function upload_file_and_draw_has_no_image_from_the_instructor()
+    {
+        $question = $this->scribbleQuestion('upload', null);
+        $this->actingAs($this->user)
+            ->getJson("/api/scribble/questions/{$question->id}/background")
+            ->assertJson(['type' => 'success', 'data_url' => null]);
     }
 
     #[TestAttribute]

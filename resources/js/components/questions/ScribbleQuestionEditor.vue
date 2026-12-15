@@ -6,11 +6,12 @@
                         aria-label="What students draw on"
                         @change="setCanvas"
     >
-      <b-form-radio value="blank">
-        A bare canvas (students scribble from scratch)
-      </b-form-radio>
-      <b-form-radio value="image">
-        An image you upload (students scribble over it)
+      <b-form-radio v-for="choice in canvasChoices" :key="choice.value" :value="choice.value">
+        {{ choice.label }}
+        <QuestionCircleTooltip :id="`scribble-canvas-${choice.value}-tooltip`" :aria-label="`About ${choice.label}`" />
+        <b-tooltip :target="`scribble-canvas-${choice.value}-tooltip`" delay="250" triggers="hover focus">
+          {{ choice.description }}
+        </b-tooltip>
       </b-form-radio>
     </b-form-radio-group>
     <div v-if="qtiJson.canvas === 'image'" class="mt-3">
@@ -43,12 +44,13 @@
 <script>
 import axios from 'axios'
 import ErrorMessage from '~/components/ErrorMessage.vue'
+import QuestionCircleTooltip from '~/components/QuestionCircleTooltip.vue'
 
 const MAX_BYTES = 2000000
 
 export default {
   name: 'ScribbleQuestionEditor',
-  components: { ErrorMessage },
+  components: { ErrorMessage, QuestionCircleTooltip },
   props: {
     qtiJson: { type: Object, required: true },
     // the saved question being edited (0 for a new one): its image is loaded to show here
@@ -57,6 +59,15 @@ export default {
     serverError: { type: String, default: '' }
   },
   data: () => ({
+    canvasChoices: [
+      { value: 'blank', label: 'Students draw on empty canvas', description: 'Students scribble from scratch.' },
+      { value: 'image', label: 'Students draw on image that instructor uploads', description: 'Students scribble over the image you upload.' },
+      {
+        value: 'upload',
+        label: 'Students draw on image that student uploads',
+        description: 'Each student uploads an image, such as a photo of their work, then draws on it.'
+      }
+    ],
     uploading: false,
     previewUrl: '',
     loadingSaved: false,

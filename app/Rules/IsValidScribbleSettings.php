@@ -10,13 +10,14 @@ use Illuminate\Contracts\Validation\Rule;
  */
 class IsValidScribbleSettings implements Rule
 {
-    private $message = 'Please choose a bare canvas or upload an image for students to draw on.';
+    private $message = 'Please choose what students draw on: a bare canvas, an image you upload, or an image they upload.';
 
     public function passes($attribute, $value): bool
     {
         $qti_array = json_decode($value, true);
         $canvas = $qti_array['canvas'] ?? null;
-        if (!in_array($canvas, ['blank', 'image'], true)) {
+        // upload: Upload file and draw (each student uploads their own image, then draws on it)
+        if (!in_array($canvas, ['blank', 'image', 'upload'], true)) {
             return false;
         }
         if ($canvas === 'image') {

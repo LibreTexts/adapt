@@ -121,7 +121,8 @@
           :qti-json="JSON.parse(qtiJson)"
           :show-answer="showQtiAnswer"
         />
-        <b-form-group>
+        <!-- a Scribble question has no answer choices: just its prompt here, and the drawing area below -->
+        <b-form-group v-if="questionType !== 'scribble'">
           <div>
             <div v-if="['submit_molecule', 'marker'].includes(questionType)
               && user.role === 2
