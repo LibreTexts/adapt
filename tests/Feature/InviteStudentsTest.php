@@ -65,6 +65,44 @@ class InviteStudentsTest extends TestCase
     }
 
     #[Test]
+    public function an_instructor_account_cannot_be_invited()
+    {
+        $this->user_2->email = 'other-instructor@email.com';
+        $this->user_2->save();
+        foreach (['single_student', 'student_from_roster_invitation', 'email_list'] as $invitation_type) {
+            $invitation = ['email' => 'other-instructor@email.com',
+                'first_name' => 'Some first name',
+                'last_name' => 'Some last name',
+                'Email' => 'other-instructor@email.com',
+                'First Name' => 'Some first name',
+                'Last Name' => 'Some last name',
+                'invitation_type' => $invitation_type,
+                'course_id' => $this->course->id,
+                'section_id' => $this->section->id];
+            $this->actingAs($this->user)
+                ->postJson("/api/users/invite-student", $invitation)
+                ->assertJson(['type' => 'error',
+                    'message' => 'other-instructor@email.com belongs to an ADAPT account that is not a student account. Only students can be invited.']);
+        }
+        $this->assertDatabaseMissing('pending_course_invitations', ['email' => 'other-instructor@email.com']);
+    }
+
+    #[Test]
+    public function a_student_account_can_still_be_invited()
+    {
+        $this->student_user->email = 'a-student@email.com';
+        $this->student_user->save();
+        $this->actingAs($this->user)
+            ->postJson("/api/users/invite-student", ['email' => 'a-student@email.com',
+                'first_name' => 'Some first name',
+                'last_name' => 'Some last name',
+                'invitation_type' => 'email_list',
+                'course_id' => $this->course->id,
+                'section_id' => $this->section->id]);
+        $this->assertDatabaseHas('pending_course_invitations', ['email' => 'a-student@email.com']);
+    }
+
+    #[Test]
     public function non_course_owner_cannot_invite_student()
     {
         $this->actingAs($this->user_2)

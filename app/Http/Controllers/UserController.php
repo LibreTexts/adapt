@@ -292,6 +292,15 @@ class UserController extends Controller
                 default:
                     $errors = "$request->invitation_type is not a valid invitation type.";
             }
+            // only students can enroll, so an invitation to an instructor's, grader's or other non-student account is
+            // a code nobody can use: don't send it
+            if (!$errors) {
+                $existing_user = User::where('email', $email)->first();
+                if ($existing_user && (int)$existing_user->role !== 3) {
+                    $response['message'] = "$email belongs to an ADAPT account that is not a student account. Only students can be invited.";
+                    return $response;
+                }
+            }
             if ($errors) {
                 $response['type'] = 'error';
                 $response['message'] = "Error: $errors";
