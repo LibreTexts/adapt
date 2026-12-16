@@ -22,6 +22,15 @@
                     @setRunningTotal="setRunningTotal"
                     @setKeyValue="setKeyValue"
   />
+  <b-alert :show="emptyRubricMessageShown && !rubricItems.length" variant="info" class="mt-2">
+    A rubric needs at least one criterion.
+    <span v-if="canDeleteOverridingRubric">
+      To remove the overriding rubric instead:
+      <b-button size="sm" variant="danger" class="ml-1" @click="deleteOverridingRubricInstead">
+        Delete Overriding Rubric
+      </b-button>
+    </span>
+  </b-alert>
   <b-alert :show="dynamicErrors.length > 0" variant="danger" class="mt-2">
     <div v-for="(dynamicError, index) in dynamicErrors" :key="`dynamic-rubric-error-${index}`">
       {{ dynamicError }}
@@ -33,7 +42,6 @@
         </b-button>
         <b-button size="sm"
                   variant="primary"
-                  :disabled="!rubricItems.length"
                   @click="handleSubmitRubricInfo()"
         >
           Save
@@ -101,6 +109,11 @@ export default {
     rubricPermissions: {
       type: Object,
       default: null
+    },
+    // the question page's overriding rubric, which can be deleted from here when every criterion is removed
+    canDeleteOverridingRubric: {
+      type: Boolean,
+      default: false
     }
   },
   data: () => ({
@@ -128,8 +141,19 @@ export default {
     rubricConversionDirection: '',
     conversionPreview: null,
     conversionFingerprint: '',
-    conversionModalId: 'modal-dynamic-rubric-conversion'
+    conversionModalId: 'modal-dynamic-rubric-conversion',
+    // shown when the last criterion is deleted or Save is clicked with none: Save used to just turn grey
+    emptyRubricMessageShown: false
   }),
+  watch: {
+    'rubricItems.length' (length, previousLength) {
+      if (length) {
+        this.emptyRubricMessageShown = false
+      } else if (previousLength) {
+        this.emptyRubricMessageShown = true
+      }
+    }
+  },
   mounted () {
     if (this.isTemplate) {
       const action = this.isEdit ? 'Edit' : 'Create'
@@ -142,6 +166,11 @@ export default {
     this.showRubricProperties ? this.$bvModal.show('modal-rubric-properties') : this.$bvModal.hide('modal-rubric-properties')
   },
   methods: {
+    // the question page asks for the usual confirmation (and handles graded dynamic rubrics)
+    deleteOverridingRubricInstead () {
+      this.$bvModal.hide('modal-rubric-properties')
+      this.$emit('deleteOverridingRubric')
+    },
     setKeyValue (key, value) {
       this[key] = value
     },
@@ -152,6 +181,11 @@ export default {
       alert('To do setRunningTotal')
     },
     async handleSubmitRubricInfo () {
+      if (!this.rubricItems.length) {
+        this.emptyRubricMessageShown = true
+        this.$noty.error('A rubric needs at least one criterion.')
+        return
+      }
       const runningTotal = this.runningTotal
       if (this.scoreInputType === 'percentage' && runningTotal !== 100) {
         this.$noty.error(`The total of your percentages should sum to 100%; they currently only sum to ${runningTotal}%.`)

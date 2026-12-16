@@ -2572,6 +2572,8 @@
                                    :question-points="1 * (questions[currentPage - 1].points)"
                                    :assignment-id="+assignmentId"
                                    :question-id="questions[currentPage-1].id"
+                                   :can-delete-overriding-rubric="Boolean(questions[currentPage-1].overriding_rubric)"
+                                   @deleteOverridingRubric="initConfirmDeleteOverridingRubric"
                                    @setCustomRubric="setCustomRubric"
                                    @dynamicRubricSaved="dynamicRubricSaved"
                                    @hideRubricProperties="showRubricProperties = false"
