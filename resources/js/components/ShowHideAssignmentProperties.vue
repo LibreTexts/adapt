@@ -206,9 +206,9 @@
           v-model="assignment['auto_release_activated_' + property]"
           :name="`auto-release-activated-${property}`"
           value="1"
-          :disabled="disabled"
+          :disabled="disabled || updatingAutoRelease"
           unchecked-value="0"
-          @change="updateAutoReleaseActivated()"
+          @change="updateAutoReleaseActivated"
         >
           Auto<span v-if="disabled" class="sr-only"> (unavailable: {{ autoReleaseUnavailableReason }})</span>
         </b-form-checkbox>
@@ -267,6 +267,7 @@ export default {
   },
   data: () => ({
     toggleColors: window.config.toggleColors,
+    updatingAutoRelease: false,
     assessmentType: '',
     deactivateAutoRelease: 1,
     thingToHide: '',
@@ -306,22 +307,67 @@ export default {
     this.assessmentType = this.assignment.assessment_type
   },
   methods: {
-    async updateAutoReleaseActivated () {
-      this.assignment['auto_release_activated_' + this.property] = !this.assignment['auto_release_activated_' + this.property]
+    async updateAutoReleaseActivated (value) {
+      const key = 'auto_release_activated_' + this.property
+      const activating = Boolean(+value)
+      // locked until this is done since the endpoint flips the current value
+      this.updatingAutoRelease = true
+      let updated = false
       try {
-        const { data } = await axios.patch(`/api/auto-release/activated/${this.assignment.id}`, {
-          property: this.property
-        })
-        if (data.type === 'error') {
-          this.assignment['auto_release_activated_' + this.property] = !this.assignment['auto_release_activated_' + this.property]
-        } else {
-          data.message += this.addAutoReleaseMessage(this.property)
+        if (!activating || await this.confirmImmediateRelease()) {
+          const { data } = await axios.patch(`/api/auto-release/activated/${this.assignment.id}`, {
+            property: this.property
+          })
+          updated = data.type !== 'error'
+          if (updated) {
+            this.assignment[key] = activating ? 1 : 0
+            data.message += this.addAutoReleaseMessage(this.property)
+          }
+          this.$noty[data.type](data.message)
         }
-        this.$noty[data.type](data.message)
       } catch (error) {
         this.$noty.error(error.message)
-        this.assignment['auto_release_activated_' + this.property] = !this.assignment['auto_release_activated_' + this.property]
       }
+      if (!updated) {
+        // let the checkbox's own change go through first, then put it back
+        await this.$nextTick()
+        this.assignment[key] = activating ? 0 : 1
+      }
+      this.updatingAutoRelease = false
+    },
+    async confirmImmediateRelease () {
+      // If the release date has already passed, turning on auto releases the item the next time the auto-release job runs.
+      if (+this.assignment[this.property]) {
+        return true
+      }
+      const courseId = this.assignment.course_id || this.$route.params.courseId
+      const { data } = await axios.get(`/api/auto-release/global-update/course/${courseId}/immediate-releases`,
+        { params: { update_item: this.assignment.id } })
+      if (data.type === 'error') {
+        this.$noty.error(data.message)
+        return false
+      }
+      if (!data.immediate_releases.some(item => item.keys.includes(this.property))) {
+        return true
+      }
+      const dateKey = this.property === 'shown' ? 'show_date' : `${this.property}_date`
+      const releaseDate = this.assignment.auto_release_show_dates && this.assignment.auto_release_show_dates[dateKey]
+      const formattedDate = releaseDate
+        ? ` (${this.$moment(releaseDate, 'YYYY-MM-DD HH:mm:ss A').format('M/D/YY h:mm A')})`
+        : ''
+      const item = this.property === 'shown'
+        ? `the assignment ${this.assignment.name}`
+        : `the ${propertyDescriptions[this.property]} for ${this.assignment.name}`
+      return this.$bvModal.msgBoxConfirm(
+        `If you turn on auto, ${item} will be released to your students within about a minute, because the release date${formattedDate} has already passed.`,
+        {
+          title: 'Release Date Has Already Passed',
+          size: 'md',
+          buttonSize: 'sm',
+          okTitle: 'Turn On',
+          cancelTitle: 'Cancel',
+          centered: true
+        })
     },
     async initShowHideAssignmentProperty () {
       this.deactivateAutoRelease = 0

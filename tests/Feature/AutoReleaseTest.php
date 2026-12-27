@@ -114,6 +114,93 @@ class AutoReleaseTest extends TestCase
     }
 
     #[Test]
+    public function immediate_releases_are_exactly_what_the_command_releases_once_auto_is_on()
+    {
+        $user = User::find($this->course->user_id);
+        $timings = ['shown' => '1 day'];
+        foreach (['show_scores', 'solutions_released', 'students_can_view_assignment_statistics'] as $key) {
+            $timings[$key] = '1 hour';
+            $timings["{$key}_after"] = 'due date';
+        }
+        $off = ['shown' => 0, 'show_scores' => 0, 'solutions_released' => 0, 'students_can_view_assignment_statistics' => 0, 'course_id' => $this->course->id];
+        $past = $this->assignment;
+        $past->update(['name' => 'Past', 'solutions_released' => 1]);
+        $open = factory(Assignment::class)->create($off + ['name' => 'Open', 'order' => 2]);
+        $future = factory(Assignment::class)->create($off + ['name' => 'Future', 'order' => 3]);
+        $past_clicker = factory(Assignment::class)->create($off + ['name' => 'Clicker', 'order' => 4, 'assessment_type' => 'clicker']);
+        $past_no_timings = factory(Assignment::class)->create($off + ['name' => 'No timings', 'order' => 5]);
+        $one_section_still_open = factory(Assignment::class)->create(['name' => 'Two sections', 'order' => 6, 'shown' => 1] + $off);
+        foreach ([[$past, -60, -50], [$open, -1, 5], [$future, 10, 20], [$past_clicker, -60, -50], [$past_no_timings, -60, -50],
+                     [$one_section_still_open, -60, -50], [$one_section_still_open, -60, 5]] as [$assignment, $available_from, $due]) {
+            $assignToTiming = new AssignToTiming();
+            $assignToTiming->assignment_id = $assignment->id;
+            $assignToTiming->available_from = Carbon::now()->addDays($available_from);
+            $assignToTiming->due = Carbon::now()->addDays($due);
+            $assignToTiming->save();
+        }
+        foreach ([$past, $open, $future, $past_clicker, $one_section_still_open] as $assignment) {
+            AutoRelease::create($timings + ['type' => 'assignment', 'type_id' => $assignment->id]);
+        }
+
+        $immediate_releases = $this->actingAs($user)
+            ->getJson("/api/auto-release/global-update/course/{$this->course->id}/immediate-releases?update_item=-1")
+            ->assertJson(['type' => 'success'])
+            ->json('immediate_releases');
+        $this->assertEquals([
+            ['id' => $past->id, 'name' => 'Past', 'keys' => ['shown', 'show_scores', 'students_can_view_assignment_statistics'], 'items' => ['Assignment', 'Scores', 'Statistics']],
+            ['id' => $open->id, 'name' => 'Open', 'keys' => ['shown'], 'items' => ['Assignment']]
+        ], $immediate_releases);
+
+        //just checking doesn't change anything
+        $this->assertEquals(0, $past->fresh()->shown);
+
+        $this->actingAs($user)
+            ->patchJson("/api/auto-release/global-update/course/{$this->course->id}", ['update_item' => -1, 'setting' => 'auto', 'value' => 1])
+            ->assertJson(['type' => 'success']);
+        $this->artisan('process:autoRelease');
+        $keys = ['shown', 'show_scores', 'solutions_released', 'students_can_view_assignment_statistics'];
+        $this->assertEquals([1, 1, 1, 1], array_values($past->fresh()->only($keys)));
+        $this->assertEquals([1, 0, 0, 0], array_values($open->fresh()->only($keys)));
+        $this->assertEquals([0, 0, 0, 0], array_values($future->fresh()->only($keys)));
+        $this->assertEquals([0, 0, 0, 0], array_values($past_clicker->fresh()->only($keys)));
+        $this->assertEquals([0, 0, 0, 0], array_values($past_no_timings->fresh()->only($keys)));
+        $this->assertEquals([1, 0, 0, 0], array_values($one_section_still_open->fresh()->only($keys)));
+    }
+
+    #[Test]
+    public function immediate_releases_can_be_limited_to_an_assignment_group_or_a_single_assignment()
+    {
+        $exam = $this->_assignmentGroupId('Exam');
+        $this->assignment->update(['assignment_group_id' => $exam]);
+        $homework = factory(Assignment::class)->create(['course_id' => $this->course->id, 'shown' => 0, 'order' => 2,
+            'assignment_group_id' => $this->_assignmentGroupId('Homework')]);
+        foreach ([$this->assignment, $homework] as $assignment) {
+            AutoRelease::create(['type' => 'assignment', 'type_id' => $assignment->id, 'shown' => '1 day']);
+            $assignToTiming = new AssignToTiming();
+            $assignToTiming->assignment_id = $assignment->id;
+            $assignToTiming->available_from = Carbon::now()->subDays(60);
+            $assignToTiming->due = Carbon::now()->subDays(50);
+            $assignToTiming->save();
+        }
+        foreach (["assignment-group-$exam" => $this->assignment->id, $homework->id => $homework->id] as $update_item => $expected_id) {
+            $immediate_releases = $this->actingAs(User::find($this->course->user_id))
+                ->getJson("/api/auto-release/global-update/course/{$this->course->id}/immediate-releases?update_item=$update_item")
+                ->json('immediate_releases');
+            $this->assertEquals([$expected_id], array_column($immediate_releases, 'id'));
+        }
+    }
+
+    #[Test]
+    public function non_owner_cannot_get_immediate_releases()
+    {
+        $this->actingAs(factory(User::class)->create());
+        foreach ([-1, $this->assignment->id, 'assignment-group-1'] as $update_item) {
+            $this->getJson("/api/auto-release/global-update/course/{$this->course->id}/immediate-releases?update_item=$update_item")
+                ->assertJson(['type' => 'error', 'message' => 'You are not allowed to globally update the auto-releases for this course.']);
+        }
+    }
+
+    #[Test]
     public function non_owner_cannot_do_global_auto_release_for_an_assignment_group()
     {
         $this->actingAs(factory(User::class)->create())

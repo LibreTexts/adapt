@@ -3,6 +3,7 @@
     <AllFormErrors :all-form-errors="allFormErrors" :modal-id="'modal-form-errors-auto-release'" />
     <b-modal id="modal-confirm-global-update-auto-release-property"
              title="Confirm Global Update"
+             :size="immediateReleases.length ? 'lg' : 'md'"
              no-close-on-backdrop
     >
       <p>
@@ -17,6 +18,54 @@
       <p v-if="globalAutoRelease.setting=== 'auto' && globalAutoRelease.value">
         This will only impact non-clicker assignments and auto-release properties with existing timings.
       </p>
+      <div v-if="immediateReleases.length" id="immediate-releases-warning">
+        <b-alert variant="warning" show>
+          <p class="mb-1">
+            <strong>{{ immediateReleases.length }} {{ immediateReleases.length === 1 ? 'assignment has' : 'assignments have' }}
+              release dates that have already passed.</strong>
+          </p>
+          <p class="mb-0">
+            The checked items below will be released to your students within about a minute. If you are re-using an old
+            course, you may want to cancel and update your assignment dates first.
+          </p>
+        </b-alert>
+        <b-table-simple small sticky-header="300px" class="mb-0">
+          <b-thead>
+            <b-tr>
+              <b-th scope="col">
+                Name
+              </b-th>
+              <b-th v-for="item in immediateReleaseItems"
+                    :key="`immediate-release-header-${item.key}`"
+                    scope="col"
+                    class="text-center"
+              >
+                {{ item.label }}
+              </b-th>
+            </b-tr>
+          </b-thead>
+          <b-tbody>
+            <b-tr v-for="immediateRelease in immediateReleases" :key="`immediate-release-${immediateRelease.id}`">
+              <b-th scope="row" class="font-weight-normal">
+                {{ immediateRelease.name }}
+              </b-th>
+              <b-td v-for="item in immediateReleaseItems"
+                    :key="`immediate-release-${immediateRelease.id}-${item.key}`"
+                    class="text-center"
+              >
+                <template v-if="immediateRelease.keys.includes(item.key)">
+                  <b-icon icon="check-circle-fill" variant="success" aria-hidden="true" />
+                  <span class="sr-only">Will be released</span>
+                </template>
+                <template v-else>
+                  <span class="text-muted" aria-hidden="true">&ndash;</span>
+                  <span class="sr-only">No change</span>
+                </template>
+              </b-td>
+            </b-tr>
+          </b-tbody>
+        </b-table-simple>
+      </div>
       <template #modal-footer>
         <b-button
           size="sm"
@@ -474,6 +523,13 @@ export default {
     }
   },
   data: () => ({
+      immediateReleases: [],
+      immediateReleaseItems: [
+        { key: 'shown', label: 'Assignment' },
+        { key: 'show_scores', label: 'Scores' },
+        { key: 'solutions_released', label: 'Solutions' },
+        { key: 'students_can_view_assignment_statistics', label: 'Statistics' }
+      ],
       globalAutoReleaseItemErrorMessage: '',
       globalAutoReleaseUpdateOptions: [{ text: 'Apply global update to...', value: null }],
       globalAutoRelease: {
@@ -609,9 +665,28 @@ export default {
         this.$noty.error(error.message)
       }
     },
-    initBulkUpdateAutoRelease (setting, value) {
+    async getImmediateReleases () {
+      try {
+        const { data } = await axios.get(`/api/auto-release/global-update/course/${this.courseId}/immediate-releases`,
+          { params: { update_item: this.globalAutoRelease.update_item } })
+        if (data.type === 'error') {
+          this.$noty.error(data.message)
+          return false
+        }
+        this.immediateReleases = data.immediate_releases
+        return true
+      } catch (error) {
+        this.$noty.error(error.message)
+        return false
+      }
+    },
+    async initBulkUpdateAutoRelease (setting, value) {
       if (!this.globalAutoRelease.update_item) {
         this.globalAutoReleaseItemErrorMessage = 'Please first choose something to globally update.'
+        return false
+      }
+      this.immediateReleases = []
+      if (setting === 'auto' && value && !await this.getImmediateReleases()) {
         return false
       }
       this.globalAutoRelease.setting = setting

@@ -35,8 +35,11 @@ class AutoReleasePolicy
     {
         //the entire course and assignment groups are both limited to assignments in $course
         if ($update_item !== -1 && !$autoRelease->assignmentGroupIdFromUpdateItem($update_item)) {
-            $course_id = Assignment::find($update_item)->course_id;
-            $course = Course::find($course_id);
+            $assignment = Assignment::find($update_item);
+            if (!$assignment) {
+                return Response::deny('That is not a valid item to globally update.');
+            }
+            $course = Course::find($assignment->course_id);
         }
 
         return $course->ownsCourseOrIsCoInstructor($user->id)

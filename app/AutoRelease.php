@@ -45,6 +45,64 @@ class AutoRelease extends Model
     }
 
     /**
+     * What process:autoRelease would release on its next run if "auto" were turned on for these assignments.
+     * Uses the same timing rules as that command. Clicker assignments are left out since the global update skips them.
+     *
+     * @param array $assignment_ids
+     * @return array
+     */
+    public function immediateReleases(array $assignment_ids): array
+    {
+        $labels = ['shown' => 'Assignment',
+            'show_scores' => 'Scores',
+            'solutions_released' => 'Solutions',
+            'students_can_view_assignment_statistics' => 'Statistics'];
+        $assignments = DB::table('assignments')
+            ->whereIn('id', $assignment_ids)
+            ->where('assessment_type', '<>', 'clicker')
+            ->orderBy('order')
+            ->get();
+        $auto_releases = DB::table('auto_releases')
+            ->join('assign_to_timings', 'auto_releases.type_id', '=', 'assign_to_timings.assignment_id')
+            ->where('auto_releases.type', 'assignment')
+            ->whereIn('auto_releases.type_id', $assignments->pluck('id'))
+            ->select('auto_releases.*',
+                'auto_releases.type_id AS assignment_id',
+                'assign_to_timings.available_from',
+                'assign_to_timings.due',
+                'assign_to_timings.final_submission_deadline')
+            ->get();
+        $auto_releases_by_assignment_id = $this->getAutoReleasesByAssignmentId($auto_releases);
+
+        $now = Carbon::now();
+        $immediate_releases = [];
+        foreach ($assignments as $assignment) {
+            $auto_release = $auto_releases_by_assignment_id[$assignment->id] ?? null;
+            if (!$auto_release) {
+                continue;
+            }
+            $keys = [];
+            $items = [];
+            foreach ($labels as $key => $label) {
+                if ($assignment->{$key} || !$auto_release[$key]) {
+                    continue;
+                }
+                $release_date = $key === 'shown'
+                    ? Carbon::parse($auto_release['first_available_from'])->toImmutable()->sub($auto_release[$key])
+                    : Carbon::parse($auto_release["{$key}_last_due"])->toImmutable()->add($auto_release[$key]);
+                if ($release_date->isBefore($now)) {
+                    $keys[] = $key;
+                    $items[] = $label;
+                }
+            }
+            if ($items) {
+                $immediate_releases[] = ['id' => $assignment->id, 'name' => $assignment->name, 'keys' => $keys, 'items' => $items];
+            }
+        }
+        return $immediate_releases;
+    }
+
+    /**
      * @return string[]
      */
     public function keys(): array

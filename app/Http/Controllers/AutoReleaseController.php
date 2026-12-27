@@ -61,6 +61,43 @@ class AutoReleaseController extends Controller
     }
 
     /**
+     * The assignments with release dates which have already passed: turning on "auto" releases these right away
+     *
+     * @param Request $request
+     * @param Course $course
+     * @param AutoRelease $autoRelease
+     * @return array
+     * @throws Exception
+     */
+    public function getImmediateReleases(Request $request, Course $course, AutoRelease $autoRelease): array
+    {
+        $response['type'] = 'error';
+        $assignment_group_id = $autoRelease->assignmentGroupIdFromUpdateItem($request->update_item);
+        //query string values are always strings
+        $update_item = $assignment_group_id ? $request->update_item : (int)$request->update_item;
+        $authorized = Gate::inspect('globalUpdate', [$autoRelease, $course, $update_item]);
+
+        if (!$authorized->allowed()) {
+            $response['message'] = $authorized->message();
+            return $response;
+        }
+        try {
+            if ($assignment_group_id) {
+                $assignment_ids = $course->assignments->where('assignment_group_id', $assignment_group_id)->pluck('id')->toArray();
+            } else {
+                $assignment_ids = $update_item === -1 ? $course->assignments->pluck('id')->toArray() : [$update_item];
+            }
+            $response['immediate_releases'] = $autoRelease->immediateReleases($assignment_ids);
+            $response['type'] = 'success';
+        } catch (Exception $e) {
+            $h = new Handler(app());
+            $h->report($e);
+            $response['message'] = "We were unable to check for assignments with past release dates. Please try again or contact us for assistance.";
+        }
+        return $response;
+    }
+
+    /**
      * @param Request $request
      * @param Course $course
      * @param AutoRelease $autoRelease
