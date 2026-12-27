@@ -581,7 +581,7 @@ export default {
       if (value) {
         this.globalAutoReleaseItemErrorMessage = ''
       }
-      this.globalAutoRelease.update_name = this.globalAutoReleaseUpdateOptions.find(item => +item.value === +value).text
+      this.globalAutoRelease.update_name = this.globalAutoReleaseUpdateOptions.find(item => item.value === value).text
     },
     async getGlobalAutoReleaseUpdateOptions () {
       try {

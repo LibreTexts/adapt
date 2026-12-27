@@ -34,6 +34,19 @@ class AutoReleaseController extends Controller
                 'text' => '-----------------------',
                 'value' => 'divider-1',
                 'disabled' => true];
+
+            $assignment_groups = $autoRelease->assignmentGroupsInCourse($course->id);
+            if ($assignment_groups->isNotEmpty()) {
+                foreach ($assignment_groups as $assignment_group) {
+                    $global_auto_release_update_options[] = [
+                        'text' => "Assignment Group: $assignment_group->assignment_group",
+                        'value' => AutoRelease::ASSIGNMENT_GROUP_PREFIX . $assignment_group->id];
+                }
+                $global_auto_release_update_options[] = [
+                    'text' => '-----------------------',
+                    'value' => 'divider-2',
+                    'disabled' => true];
+            }
             $global_auto_release_update_options[] = ['text' => 'Entire Course', 'value' => -1];
             $response['global_auto_release_update_options'] = $global_auto_release_update_options;
             $response['type'] = 'success';
@@ -75,9 +88,26 @@ class AutoReleaseController extends Controller
             $setting = $request->setting;
             $value = $request->value;
             $auto_release_keys = $autoRelease->keys();
-            $assignment_ids_to_update = $update_item === -1
-                ? $course->assignments->pluck('id')->toArray()
-                : [$update_item];
+            $assignment_group_id = $autoRelease->assignmentGroupIdFromUpdateItem($update_item);
+            if ($assignment_group_id) {
+                //assignment groups can be shared across courses so always restrict to the current course
+                $assignment_group = $autoRelease->assignmentGroupsInCourse($course->id)->firstWhere('id', $assignment_group_id);
+                if (!$assignment_group) {
+                    $response['message'] = "There are no assignments in your course with that assignment group.";
+                    return $response;
+                }
+                $assignment_ids_to_update = $course->assignments
+                    ->where('assignment_group_id', $assignment_group_id)
+                    ->pluck('id')
+                    ->toArray();
+                $updated_text = "all assignments in the assignment group $assignment_group->assignment_group";
+            } else if ($update_item === -1) {
+                $assignment_ids_to_update = $course->assignments->pluck('id')->toArray();
+                $updated_text = 'all assignments in your course';
+            } else {
+                $assignment_ids_to_update = [$update_item];
+                $updated_text = "the assignment $update_name";
+            }
             foreach ($auto_release_keys as $auto_release) {
                 switch ($setting) {
                     case('manual'):
@@ -103,7 +133,6 @@ class AutoReleaseController extends Controller
             }
             $response['type'] = $value ? 'success' : 'info';
             $new_state = $value ? 'on' : 'off';
-            $updated_text = $update_item === -1 ? 'all assignments in your course' : "the assignment $update_name";
             $response['message'] = "The '$setting' setting has been turned $new_state for $updated_text.";
         } catch (Exception $e) {
             $h = new Handler(app());

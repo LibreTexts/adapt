@@ -5,11 +5,44 @@ namespace App;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class AutoRelease extends Model
 {
     protected $guarded = [];
+
+    public const ASSIGNMENT_GROUP_PREFIX = 'assignment-group-';
+
+    /**
+     * Global update items are either -1 (entire course), an assignment id, or "assignment-group-{id}"
+     *
+     * @param $update_item
+     * @return int|null
+     */
+    public function assignmentGroupIdFromUpdateItem($update_item): ?int
+    {
+        return is_string($update_item) && preg_match('/^' . self::ASSIGNMENT_GROUP_PREFIX . '(\d+)$/', $update_item, $matches)
+            ? (int)$matches[1]
+            : null;
+    }
+
+    /**
+     * Just the assignment groups which are used by at least one assignment in the course
+     *
+     * @param int $course_id
+     * @return Collection
+     */
+    public function assignmentGroupsInCourse(int $course_id): Collection
+    {
+        return DB::table('assignment_groups')
+            ->whereIn('id', DB::table('assignments')
+                ->where('course_id', $course_id)
+                ->select('assignment_group_id'))
+            ->orderBy('assignment_group')
+            ->select('id', 'assignment_group')
+            ->get();
+    }
 
     /**
      * @return string[]

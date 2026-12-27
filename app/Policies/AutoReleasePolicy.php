@@ -31,9 +31,10 @@ class AutoReleasePolicy
 
     }
 
-    public function globalUpdate(User $user, AutoRelease $autoRelease, Course $course, int $update_item): Response
+    public function globalUpdate(User $user, AutoRelease $autoRelease, Course $course, $update_item): Response
     {
-        if ($update_item !== -1) {
+        //the entire course and assignment groups are both limited to assignments in $course
+        if ($update_item !== -1 && !$autoRelease->assignmentGroupIdFromUpdateItem($update_item)) {
             $course_id = Assignment::find($update_item)->course_id;
             $course = Course::find($course_id);
         }

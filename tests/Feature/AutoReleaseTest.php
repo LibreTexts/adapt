@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use PHPUnit\Framework\Attributes\Test;
 use App\Assignment;
+use App\AssignmentGroup;
 use App\AssignToTiming;
 use App\AutoRelease;
 use App\Course;
@@ -27,6 +28,101 @@ class AutoReleaseTest extends TestCase
             'students_can_view_assignment_statistics' => 0]);
     }
 
+
+    #[Test]
+    public function global_update_options_only_include_assignment_groups_used_in_the_course()
+    {
+        $exam = $this->_assignmentGroupId('Exam');
+        $lab = $this->_assignmentGroupId('Lab');
+        $this->assignment->update(['assignment_group_id' => $exam]);
+
+        $options = $this->actingAs(User::find($this->course->user_id))
+            ->getJson("/api/auto-release/global-release-auto-update-options/course/{$this->course->id}")
+            ->assertJson(['type' => 'success'])
+            ->json('global_auto_release_update_options');
+
+        $values = array_column($options, 'value');
+        $this->assertContains($this->assignment->id, $values);
+        $this->assertContains("assignment-group-$exam", $values);
+        $this->assertNotContains("assignment-group-$lab", $values);
+        $this->assertContains(-1, $values);
+    }
+
+    #[Test]
+    public function global_update_by_assignment_group_only_updates_that_group_in_that_course()
+    {
+        $exam = $this->_assignmentGroupId('Exam');
+        $homework = $this->_assignmentGroupId('Homework');
+        $user = User::find($this->course->user_id);
+        $other_course = factory(Course::class)->create(['user_id' => $user->id]);
+        $off = ['shown' => 0, 'show_scores' => 0, 'solutions_released' => 0, 'students_can_view_assignment_statistics' => 0];
+
+        $this->assignment->update(['assignment_group_id' => $exam]);
+        $exam_2 = factory(Assignment::class)->create($off + ['course_id' => $this->course->id, 'assignment_group_id' => $exam, 'order' => 2]);
+        $homework_1 = factory(Assignment::class)->create($off + ['course_id' => $this->course->id, 'assignment_group_id' => $homework, 'order' => 3]);
+        $other_course_exam = factory(Assignment::class)->create($off + ['course_id' => $other_course->id, 'assignment_group_id' => $exam]);
+        $in_group = [$this->assignment->id, $exam_2->id];
+        $not_in_group = [$homework_1->id, $other_course_exam->id];
+        foreach (array_merge($in_group, $not_in_group) as $assignment_id) {
+            AutoRelease::create(['type' => 'assignment', 'type_id' => $assignment_id, 'shown' => '1 day', 'shown_activated' => 0]);
+        }
+
+        foreach (['manual', 'auto'] as $setting) {
+            $this->actingAs($user)
+                ->patchJson("/api/auto-release/global-update/course/{$this->course->id}", [
+                    'update_item' => "assignment-group-$exam",
+                    'update_name' => 'Assignment Group: Exam',
+                    'setting' => $setting,
+                    'value' => 1])
+                ->assertJson(['type' => 'success',
+                    'message' => "The '$setting' setting has been turned on for all assignments in the assignment group Exam."]);
+        }
+
+        foreach ($in_group as $assignment_id) {
+            $this->assertDatabaseHas('assignments', ['id' => $assignment_id, 'shown' => 1, 'show_scores' => 1, 'solutions_released' => 1]);
+            $this->assertDatabaseHas('auto_releases', ['type_id' => $assignment_id, 'type' => 'assignment', 'shown_activated' => 1]);
+        }
+        foreach ($not_in_group as $assignment_id) {
+            $this->assertDatabaseHas('assignments', ['id' => $assignment_id, 'shown' => 0, 'show_scores' => 0, 'solutions_released' => 0]);
+            $this->assertDatabaseHas('auto_releases', ['type_id' => $assignment_id, 'type' => 'assignment', 'shown_activated' => 0]);
+        }
+    }
+
+    #[Test]
+    public function global_update_for_an_assignment_group_not_in_the_course_returns_an_error()
+    {
+        $this->assignment->update(['assignment_group_id' => $this->_assignmentGroupId('Exam')]);
+        $this->actingAs(User::find($this->course->user_id))
+            ->patchJson("/api/auto-release/global-update/course/{$this->course->id}", [
+                'update_item' => 'assignment-group-' . $this->_assignmentGroupId('Lab'),
+                'setting' => 'manual',
+                'value' => 1])
+            ->assertJson(['type' => 'error', 'message' => 'There are no assignments in your course with that assignment group.']);
+    }
+
+    #[Test]
+    public function global_update_for_a_single_assignment_still_works()
+    {
+        $this->actingAs(User::find($this->course->user_id))
+            ->patchJson("/api/auto-release/global-update/course/{$this->course->id}", [
+                'update_item' => $this->assignment->id,
+                'update_name' => 'First Assignment',
+                'setting' => 'manual',
+                'value' => 1])
+            ->assertJson(['type' => 'success', 'message' => "The 'manual' setting has been turned on for the assignment First Assignment."]);
+        $this->assertDatabaseHas('assignments', ['id' => $this->assignment->id, 'shown' => 1]);
+    }
+
+    #[Test]
+    public function non_owner_cannot_do_global_auto_release_for_an_assignment_group()
+    {
+        $this->actingAs(factory(User::class)->create())
+            ->patchJson("/api/auto-release/global-update/course/{$this->course->id}", [
+                'update_item' => 'assignment-group-' . $this->assignment->assignment_group_id,
+                'setting' => 'manual',
+                'value' => 1])
+            ->assertJson(['message' => 'You are not allowed to globally update the auto-releases for this course.']);
+    }
 
     #[Test]
     public function non_owner_cannot_do_global_auto_release_for_course()
@@ -221,6 +317,11 @@ class AutoReleaseTest extends TestCase
             'students_can_view_assignment_statistics' => 0]);
 
 
+    }
+
+    private function _assignmentGroupId(string $assignment_group): int
+    {
+        return AssignmentGroup::firstOrCreate(['assignment_group' => $assignment_group, 'user_id' => 0, 'course_id' => 0])->id;
     }
 
     private function _activateAll($autoRelease)
