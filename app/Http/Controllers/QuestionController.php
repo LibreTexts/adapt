@@ -2670,6 +2670,9 @@ class QuestionController extends Controller
                     $betaCourseApproval,
                     $custom_rubric);
                 $response['direct_import_id_added_to_assignment'] = $direct_import_id;
+                if (!empty($question_to_add_info['not_in_assignment_id'])) {
+                    $response['direct_import_note'] = "Question $question_id is not in assignment {$question_to_add_info['not_in_assignment_id']}, so it was added using the default settings.";
+                }
             } else {
                 $response['direct_import_id_not_added_to_assignment'] = $direct_import_id;
             }

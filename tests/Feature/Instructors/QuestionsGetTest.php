@@ -444,6 +444,60 @@ class QuestionsGetTest extends TestCase
             )->assertJson(['message' => "You do not own {$this->question->id} so you cannot add it to this assignment which is part of a formative assignment."]);
     }
 
+    private function directImport(string $direct_import)
+    {
+        return $this->actingAs($this->user)
+            ->postJson("/api/questions/{$this->assignment->id}/direct-import-question",
+                ['direct_import' => $direct_import, 'type' => 'adapt id']);
+    }
+
+    #[Test]
+    public function a_question_no_longer_in_the_adapt_ids_assignment_is_added_with_the_default_settings()
+    {
+        $question = factory(Question::class)->create(['page_id' => 987654]);
+        $old_assignment = factory(Assignment::class)->create(['course_id' => $this->assignment->course_id]);
+        $this->directImport("$old_assignment->id-$question->id")
+            ->assertJson(['type' => 'success',
+                'direct_import_id_added_to_assignment' => "$old_assignment->id-$question->id",
+                'direct_import_note' => "Question $question->id is not in assignment $old_assignment->id, so it was added using the default settings."]);
+        $this->assertDatabaseHas('assignment_question', ['assignment_id' => $this->assignment->id, 'question_id' => $question->id]);
+    }
+
+    #[Test]
+    public function a_question_in_the_adapt_ids_assignment_still_brings_its_settings()
+    {
+        $question = factory(Question::class)->create(['page_id' => 987654]);
+        $other_assignment = factory(Assignment::class)->create(['course_id' => $this->assignment->course_id]);
+        DB::table('assignment_question')->insert(['assignment_id' => $other_assignment->id,
+            'question_id' => $question->id, 'points' => 10, 'order' => 1, 'open_ended_submission_type' => 'audio']);
+        $this->directImport("$other_assignment->id-$question->id")
+            ->assertJson(['type' => 'success'])
+            ->assertJsonMissingPath('direct_import_note');
+        $this->assertDatabaseHas('assignment_question', ['assignment_id' => $this->assignment->id,
+            'question_id' => $question->id, 'open_ended_submission_type' => 'audio']);
+    }
+
+    #[Test]
+    public function adapt_ids_can_have_spaces_around_the_numbers()
+    {
+        $question = factory(Question::class)->create(['page_id' => 987654]);
+        $other_assignment = factory(Assignment::class)->create(['course_id' => $this->assignment->course_id]);
+        DB::table('assignment_question')->insert(['assignment_id' => $other_assignment->id,
+            'question_id' => $question->id, 'points' => 10, 'order' => 1, 'open_ended_submission_type' => '0']);
+        $this->directImport(" $other_assignment->id - $question->id ")
+            ->assertJson(['type' => 'success'])
+            ->assertJsonMissingPath('direct_import_note');
+    }
+
+    #[Test]
+    public function ids_which_are_not_separated_by_commas_are_not_partly_imported()
+    {
+        $question = factory(Question::class)->create(['page_id' => 987654]);
+        $this->directImport("$question->id 12")->assertJson(['type' => 'error']);
+        $this->directImport("1-$question->id 12")->assertJson(['type' => 'error', 'message' => "1-$question->id 12 is not a valid ADAPT ID."]);
+        $this->assertDatabaseMissing('assignment_question', ['assignment_id' => $this->assignment->id, 'question_id' => $question->id]);
+    }
+
     #[Test]
     public function direct_import_must_be_a_valid_adapt_id()
     {

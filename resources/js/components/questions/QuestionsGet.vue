@@ -1464,6 +1464,15 @@
                             <span class="font-weight-bold">{{ directImportIdsAddedToAssignmentMessage }}</span>
                           </b-alert>
                         </div>
+                        <div v-if="directImportNotes.length>0">
+                          <b-alert :show="true" variant="info">
+                            <div v-for="(directImportNote, noteIndex) in directImportNotes"
+                                 :key="`direct-import-note-${noteIndex}`"
+                            >
+                              {{ directImportNote }}
+                            </div>
+                          </b-alert>
+                        </div>
                         <div v-if="directImportIdsNotAddedToAssignmentMessage.length>0">
                           <b-alert :show="true" variant="info">
                             <span class="font-weight-bold">{{ directImportIdsNotAddedToAssignmentMessage }}</span>
@@ -1822,6 +1831,7 @@ export default {
     libraryOptions: libraries,
     directImportIdsNotAddedToAssignmentMessage: '',
     directImportIdsAddedToAssignmentMessage: '',
+    directImportNotes: [],
     directImportingQuestions: false,
     directImport: '',
     questionFilesAllowed: false,
@@ -3005,6 +3015,7 @@ export default {
     },
     resetDirectImportMessages () {
       this.directImportIdsAddedToAssignmentMessage = ''
+      this.directImportNotes = []
       this.errorDirectImportIdsMessage = ''
       this.directImportIdsNotAddedToAssignmentMessage = ''
     },
@@ -3069,6 +3080,7 @@ export default {
     resetDirectImport () {
       this.questions = []
       this.directImportIdsAddedToAssignmentMessage = ''
+      this.directImportNotes = []
       this.directImportIdsNotAddedToAssignmentMessage = ''
       this.directImport = ''
     },
@@ -3089,6 +3101,7 @@ export default {
       this.pageIdsNotAddedToAssignmentMessage = ''
       this.errorDirectImportIdsMessage = ''
       this.directImportIdsAddedToAssignmentMessage = ''
+      this.directImportNotes = []
       this.directImportIdsNotAddedToAssignmentMessage = ''
       this.directImportingQuestions = true
       let directImport = this.directImport.split(',')
@@ -3110,6 +3123,9 @@ export default {
           }
           if (data.direct_import_id_added_to_assignment) {
             directImportIdsAddedToAssignment.push(data.direct_import_id_added_to_assignment)
+          }
+          if (data.direct_import_note) {
+            this.directImportNotes.push(data.direct_import_note)
           }
           if (data.direct_import_id_not_added_to_assignment) {
             directImportIdsNotAddedToAssignment.push(data.direct_import_id_not_added_to_assignment)

@@ -2854,8 +2854,9 @@ class Question extends Model
     function getQuestionToAddByAdaptId(Request $request, int $formative): array
     {
         $adapt_id = $request->direct_import;
+        $not_in_assignment_id = null;
         $response['type'] = 'error';
-        $assignment_question_arr = explode('-', $adapt_id);
+        $assignment_question_arr = array_map('trim', explode('-', $adapt_id));
         if (count($assignment_question_arr) > 2) {
             $response['message'] = "Your ADAPT ID should either be a single number or should be of the form {assignment_id}-{question_id}.";
             return $response;
@@ -2863,13 +2864,21 @@ class Question extends Model
         if (count($assignment_question_arr) == 2) {
             $assignment_id = $assignment_question_arr[0];
             $question_id = $assignment_question_arr[1];
+            if (!ctype_digit($assignment_id) || !ctype_digit($question_id)) {
+                $response['message'] = "$adapt_id is not a valid ADAPT ID.";
+                return $response;
+            }
             $assignment_question = DB::table('assignment_question')
                 ->where('assignment_id', $assignment_id)
                 ->where('question_id', $question_id)
                 ->first();
             if (!$assignment_question) {
-                $response['message'] = "$question_id is not a valid question ID.";
-                return $response;
+                //the question may have been removed from that assignment: it can still be added, just as it can with only its question ID
+                if (!Question::where('id', $question_id)->where('version', 1)->exists()) {
+                    $response['message'] = "$question_id is not a valid question ID.";
+                    return $response;
+                }
+                $not_in_assignment_id = $assignment_id;
             }
             if ($formative) {
                 $question = Question::find($question_id);
@@ -2880,7 +2889,9 @@ class Question extends Model
             }
         } else {
             $assignment_question = null;
-            $question = Question::where('id', $assignment_question_arr[0])->where('version', 1)->first();
+            $question = ctype_digit($assignment_question_arr[0])
+                ? Question::where('id', $assignment_question_arr[0])->where('version', 1)->first()
+                : null;
             if (!$question) {
                 $response['message'] = "$assignment_question_arr[0] is not a valid Question ID.";
                 return $response;
@@ -2900,6 +2911,7 @@ class Question extends Model
         $response['description'] = $question->description;
         $response['question_id'] = $question_id;
         $response['assignment_question'] = $assignment_question;
+        $response['not_in_assignment_id'] = $not_in_assignment_id;
         $response['direct_import_id'] = $adapt_id;
         $response['type'] = 'success';
         return $response;
