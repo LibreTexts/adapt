@@ -9,6 +9,48 @@ use Illuminate\Support\Facades\Storage;
 
 class QuestionBank extends Model
 {
+    /**
+     * The "Basic" native questions. The types ending in _question are the names given to imported questions
+     * (Canvas, etc.): they are the same kinds of questions as the other basic ones.
+     */
+    public const BASIC_QTI_JSON_TYPES = ['multiple_choice',
+        'true_false',
+        'numerical',
+        'multi_numerical',
+        'multiple_answers',
+        'fill_in_the_blank',
+        'select_choice',
+        'matching',
+        'flashcard',
+        'scribble',
+        'multiple_choice_question',
+        'true_false_question',
+        'numerical_question',
+        'multiple_answers_question',
+        'short_answer_question',
+        'fill_in_multiple_blanks_question',
+        'multiple_dropdowns_question',
+        'matching_question'];
+
+    public const NURSING_QTI_JSON_TYPES = ['bow_tie',
+        'drag_and_drop_cloze',
+        'drop_down_rationale',
+        'drop_down_rationale_dyad',
+        'drop_down_rationale_triad',
+        'drop_down_table',
+        'highlight_table',
+        'highlight_text',
+        'matrix_multiple_choice',
+        'matrix_multiple_response',
+        'multiple_response_grouping',
+        'multiple_response_select_all_that_apply',
+        'multiple_response_select_n'];
+
+    /**
+     * Saved as native but searched for with their own "Forge" technology
+     */
+    public const FORGE_QTI_JSON_TYPES = ['forge', 'forge_iteration'];
+
     public function getSupplementaryQuestionInfo($potential_questions,
                                                  Assignment $userAssignment = null,
                                                  array $options = [],

@@ -253,7 +253,6 @@ class QuestionBankController extends Controller
         $webwork_algorithmic = $request->webwork_algorithmic;
         $question_class = $request->question_class;
         $formatted_question_type = $request->question_type;
-        $qti_question_type = $request->qti_question_type;
         $technology_id = $technology !== 'any' ? $request->technology_id : null;
         $question_id = $request->question_id;
         if (($pos = strpos($question_id, "-")) !== false) {
@@ -322,6 +321,7 @@ class QuestionBankController extends Controller
                 'Multiple Response Grouping',
                 'Multiple Response Select All That Apply',
                 'Multiple Response Select N'];
+            $filtered_by_formatted_question_type = false;
             if ($formatted_question_type && !in_array($formatted_question_type, $nursing_formatted_question_types)) {
                 $formatted_question_types = DB::table('formatted_question_types')
                     ->where('formatted_question_type', $formatted_question_type)
@@ -329,6 +329,7 @@ class QuestionBankController extends Controller
                 if ($formatted_question_types->isNotEmpty()) {
                     $formatted_question_type_question_ids = $formatted_question_types->pluck('question_id')->toArray();
                     $question_ids = $question_ids->whereIn('id', $formatted_question_type_question_ids);
+                    $filtered_by_formatted_question_type = true;
 
                 }
 
@@ -383,15 +384,21 @@ class QuestionBankController extends Controller
                         // Only "Multiple Choice" is implemented for 3D Model questions so far.
                         $question_ids = $question_ids->where('qti_json_type', 'three_d_model_multiple_choice');
                     } else {
-                        $basic_types = ['multiple_choice', 'true_false', 'numerical', 'multi_numerical','multiple_answers', 'fill_in_the_blank', 'select_choice', 'matching', 'flashcard', 'scribble'];
-                        switch ($qti_question_type) {
+                        switch ($request->qti_content_type) {
                             case('basic'):
-                                $question_ids = $question_ids->whereIn('qti_json_type', $basic_types);
-                                break;
                             case('nursing'):
-                                $question_ids = $question_ids->whereNotIn('qti_json_type', $basic_types);
+                                //a chosen type is already more specific (and some types, like Multiple Choice, are offered under both)
+                                if (!$filtered_by_formatted_question_type) {
+                                    $question_ids = $question_ids->whereIn('qti_json_type', $request->qti_content_type === 'basic'
+                                        ? QuestionBank::BASIC_QTI_JSON_TYPES
+                                        : QuestionBank::NURSING_QTI_JSON_TYPES);
+                                }
                                 break;
                             default:
+                                $question_ids = $question_ids->where(function ($query) {
+                                    $query->whereNull('qti_json_type')
+                                        ->orWhereNotIn('qti_json_type', QuestionBank::FORGE_QTI_JSON_TYPES);
+                                });
                                 break;
                         }
                     }
