@@ -213,8 +213,8 @@ class SectionController extends Controller
             DB::commit();
             $response['type'] = 'success';
             $response['message'] = "The section <strong>{$data['name']}</strong> has been created.";
-            //optional, with the Canvas sync: create it in Canvas too and match the two (CanvasSectionWrite)
-            if ($request->create_in_canvas) {
+            //optional, only with the Canvas sync on: create it in Canvas too and match the two (CanvasSectionWrite)
+            if ($request->create_in_canvas && CanvasRosterLock::syncOn($course)) {
                 $canvas_result = $this->_createInCanvas($course, $section);
                 $response['type'] = $canvas_result['type'];
                 $response['message'] = $canvas_result['message'];

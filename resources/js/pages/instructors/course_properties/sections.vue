@@ -591,6 +591,9 @@ export default {
       this.$bvModal.show('modal-section')
     },
     async submitSectionForm () {
+      // only ask for a Canvas section if the instructor was actually offered the checkbox
+      this.sectionForm.create_in_canvas = Boolean(this.sectionForm.create_in_canvas &&
+        this.canvasSyncOn && this.sectionsInCanvas === 'allowed')
       try {
         const { data } = !this.sectionId ? await this.sectionForm.post(`/api/sections/${this.courseId}`)
           : await this.sectionForm.patch(`/api/sections/${this.sectionId}`)

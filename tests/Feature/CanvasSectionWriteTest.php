@@ -165,6 +165,33 @@ class CanvasSectionWriteTest extends TestCase
     }
 
     #[Test]
+    public function a_section_added_to_a_course_not_linked_to_canvas_never_mentions_canvas()
+    {
+        DB::table('courses')->where('id', $this->course->id)->update(['lms_course_id' => null, 'lms_sync_enabled' => 0]);
+        $this->assertSectionCreatedInAdaptOnly();
+    }
+
+    #[Test]
+    public function with_the_sync_off_a_section_is_not_created_in_canvas_even_if_canvas_would_allow_it()
+    {
+        $this->allow();
+        DB::table('courses')->where('id', $this->course->id)->update(['lms_sync_enabled' => 0]);
+        $this->assertSectionCreatedInAdaptOnly();
+    }
+
+    private function assertSectionCreatedInAdaptOnly(): void
+    {
+        $this->actingAs($this->instructor)
+            ->postJson("/api/sections/{$this->course->id}", ['name' => 'Thursday lab', 'crn' => '123', 'create_in_canvas' => true])
+            ->assertJson(['type' => 'success', 'message' => 'The section <strong>Thursday lab</strong> has been created.']);
+
+        $section = Section::where('course_id', $this->course->id)->where('name', 'Thursday lab')->first();
+        $this->assertNotNull($section);
+        $this->assertNull($section->lms_section_id);
+        $this->assertEmpty($this->canvasWrites());
+    }
+
+    #[Test]
     public function renaming_a_matched_section_renames_it_in_canvas()
     {
         $this->allow();
