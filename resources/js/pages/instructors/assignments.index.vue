@@ -1664,7 +1664,7 @@
                  class="assignment-tbody"
                  :data-assignment-id="assignment.id"
           >
-          <tr :style="getAssignmentRowStyle(assignment)" class="assignment-row">
+          <tr :style="getAssignmentRowStyle(assignment)" class="assignment-row" :class="getGraderRowClass(assignment)">
             <td v-if="hasSettingsColumn" class="text-center sticky-col sticky-col-first">
               <b-button v-if="canSeeSettings(assignment)"
                         variant="link"
@@ -1901,6 +1901,7 @@
               </div>
               <div v-if="showAssignTos(assignment)">
                   <span v-if="assignment.assign_tos.length === 1"
+                        class="assignment-status"
                         :class="getStatusTextClass(assignment.assign_tos[0].status)"
                   >{{ assignment.assign_tos[0].status }}</span>
                 <span v-if="assignment.assign_tos.length > 1" v-html="assignment.overall_status" />
@@ -2286,7 +2287,7 @@ import CanvasAssignmentLink from '~/components/CanvasAssignmentLink.vue'
 import axios from 'axios'
 import Form from 'vform'
 import { mapGetters } from 'vuex'
-import { getStatusTextClass } from '~/helpers/AssignTosStatus'
+import { getAssignTosRowClass, getStatusTextClass } from '~/helpers/AssignTosStatus'
 import {
   isLocked,
   getAssignments,
@@ -2944,6 +2945,12 @@ export default {
         this.$noty.error(error.message)
       }
       this.processingResync = false
+    },
+    getGraderRowClass (assignment) {
+      // graders see open/late; instructors keep the release colors from getAssignmentRowStyle
+      return this.user.role === 4 && this.showAssignTos(assignment)
+        ? getAssignTosRowClass(assignment.assign_tos)
+        : ''
     },
     showAssignTos (assignment) {
       return !this.isFormative(assignment) && assignment.assessment_type !== 'clicker'

@@ -552,3 +552,32 @@ a.badge.regrade-count:hover, a.badge.regrade-count:focus {
   background-color: white !important;
   color: #0058E6 !important;
 }
+
+// Student and grader assignment lists: green for open assignments, orange for late ones.
+// "table.table" is needed to win over Bootstrap's striped and hover row backgrounds.
+table.table tbody tr.assignment-row-open {
+  background-color: #d4f3df;
+
+  &:hover {
+    background-color: #c0ebcf;
+  }
+
+  // darker than text-success/text-warning, which are hard to read on the tinted rows
+  .assignment-status {
+    color: #155724 !important;
+    font-weight: 600;
+  }
+}
+
+table.table tbody tr.assignment-row-late {
+  background-color: #ffdcb0;
+
+  &:hover {
+    background-color: #ffcf94;
+  }
+
+  .assignment-status {
+    color: #7a3b00 !important;
+    font-weight: 600;
+  }
+}

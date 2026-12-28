@@ -82,21 +82,22 @@
           <th>Explanation</th>
         </tr>
         </thead>
+        <tbody>
         <tr>
           <td>
             <span :class="getStatusTextClass('Upcoming')">Upcoming</span>
           </td>
           <td>The assignment is not yet open.</td>
         </tr>
-        <tr>
+        <tr :class="getStatusRowClass('Open')">
           <td>
-            <span :class="getStatusTextClass('Open')">Open</span>
+            <span class="assignment-status" :class="getStatusTextClass('Open')">Open</span>
           </td>
           <td>The assignment is open and you can submit responses.</td>
         </tr>
-        <tr>
+        <tr :class="getStatusRowClass('Late')">
           <td>
-            <span :class="getStatusTextClass('Late')">Late</span>
+            <span class="assignment-status" :class="getStatusTextClass('Late')">Late</span>
           </td>
           <td>You may still submit responses but there may be a late penalty. Enter the assignment for details.</td>
         </tr>
@@ -106,6 +107,7 @@
           </td>
           <td>The assignment is past due and you may no longer submit responses.</td>
         </tr>
+        </tbody>
       </table>
     </b-modal>
     <b-modal
@@ -252,6 +254,7 @@
             :no-border-collapse="true"
             :items="assignments"
             :fields="assignmentFields"
+            :tbody-tr-class="getAssignmentRowClass"
           >
             <template v-slot:head(z_score)="data">
               Z-Score
@@ -310,8 +313,9 @@
               <span :id="`status-tooltip-${data.item.id}`"
                     tabindex="0"
                     :aria-describedby="`status-description-${data.item.id}`"
-                    :class="isOverridden(data.item) ? 'text-success' : getStatusTextClass(data.item.status)"
-              >{{ isOverridden(data.item) ? 'Open' : data.item.status }}</span>
+                    class="assignment-status"
+                    :class="getStatusTextClass(getDisplayedStatus(data.item))"
+              >{{ getDisplayedStatus(data.item) }}</span>
               <span :id="`status-description-${data.item.id}`" class="sr-only">
                 {{ getStatusExplanation(data.item) }}
               </span>
@@ -366,7 +370,7 @@ import QuestionCircleTooltipModal from '~/components/QuestionCircleTooltipModal'
 import QuestionCircleTooltip from '~/components/QuestionCircleTooltip'
 import { mapGetters } from 'vuex'
 import { initCentrifuge } from '~/helpers/Centrifuge'
-import { getStatusTextClass } from '~/helpers/AssignTosStatus'
+import { getStatusRowClass, getStatusTextClass } from '~/helpers/AssignTosStatus'
 import RedirectToClickerModal from '../../components/RedirectToClickerModal.vue'
 import {
   initClickerAssignmentsForEnrolledAndOpenCourses,
@@ -532,11 +536,19 @@ export default {
     getAcceptedFileTypes,
     initAssignmentGroupOptions,
     updateAssignmentGroupFilter,
+    getStatusRowClass,
     getStatusTextClass,
     resetClickerAssignmentIdClickerQuestionId,
     initClickerAssignmentsForEnrolledAndOpenCourses,
     isOverridden (assignment) {
       return this.assignmentLevelOverrides.includes(assignment.id)
+    },
+    getDisplayedStatus (assignment) {
+      return this.isOverridden(assignment) ? 'Open' : assignment.status
+    },
+    getAssignmentRowClass (assignment, type) {
+      // b-table also calls this for its non-item rows
+      return assignment && type === 'row' ? getStatusRowClass(this.getDisplayedStatus(assignment)) : ''
     },
     formatTooltipDate (date) {
       return date ? this.$moment(date, 'YYYY-MM-DD HH:mm:ss A').format('M/D/YY h:mm A') : ''
