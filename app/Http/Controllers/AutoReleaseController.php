@@ -378,8 +378,8 @@ class AutoReleaseController extends Controller
                         continue;
                     }
                     if ($value === 'shown') {
-                        $assignment_auto_release = $assignment_auto_releases['shown'] ? $assignment_auto_releases['shown'] . ' before your "available on"' : null;
-                        $course_default_auto_release = $course_default_auto_releases['shown'] ? $course_default_auto_releases['shown'] . ' before your "available on"' : null;
+                        $assignment_auto_release = $assignment_auto_releases['shown'] ? $assignment_auto_releases['shown'] . ' before your "open date"' : null;
+                        $course_default_auto_release = $course_default_auto_releases['shown'] ? $course_default_auto_releases['shown'] . ' before your "open date"' : null;
                     } else {
                         $assignment_condition = $assignment_auto_releases[$value . '_after'] ?? null;
                         $course_default_condition = null;

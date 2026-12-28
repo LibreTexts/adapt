@@ -134,7 +134,7 @@
         label-cols-sm="4"
         label-cols-lg="3"
         label-for="available_from"
-        label="New First Available On"
+        label="New First Open Date"
       >
         <b-form-row>
           <b-col lg="7">

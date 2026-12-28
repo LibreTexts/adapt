@@ -214,7 +214,7 @@ class AssignmentController extends Controller
                     $message = "The dates have been updated.";
                     break;
                 case('first available on'):
-                    $message = "The dates have been shifted based on your new first available from.";
+                    $message = "The dates have been shifted based on your new first open date.";
                     break;
             }
             $response['message'] = $message;

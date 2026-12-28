@@ -282,10 +282,10 @@ class UpdateForgeSettings extends FormRequest
                 $groupName = $assign_to['groups'][0]['text'] ?? 'Group ' . ($assign_to_index + 1);
                 $prefix = $draftName . ' (' . $groupName . ')';
 
-                $messages["drafts.{$draft_index}.assign_tos.{$assign_to_index}.available_from_date.required"] = "{$prefix}: Available from date is required.";
+                $messages["drafts.{$draft_index}.assign_tos.{$assign_to_index}.available_from_date.required"] = "{$prefix}: Open date is required.";
                 $messages["drafts.{$draft_index}.assign_tos.{$assign_to_index}.available_from_date.date"] = "{$prefix}: Available from date must be a valid date.";
-                $messages["drafts.{$draft_index}.assign_tos.{$assign_to_index}.available_from_time.required"] = "{$prefix}: " . $this->getTimeFormatErrorMessage('available on');
-                $messages["drafts.{$draft_index}.assign_tos.{$assign_to_index}.available_from_time.date_format"] = "{$prefix}: " . $this->getTimeFormatErrorMessage('available on');
+                $messages["drafts.{$draft_index}.assign_tos.{$assign_to_index}.available_from_time.required"] = "{$prefix}: " . $this->getTimeFormatErrorMessage('open date');
+                $messages["drafts.{$draft_index}.assign_tos.{$assign_to_index}.available_from_time.date_format"] = "{$prefix}: " . $this->getTimeFormatErrorMessage('open date');
                 $messages["drafts.{$draft_index}.assign_tos.{$assign_to_index}.due_date.required"] = "{$prefix}: Due date is required.";
                 $messages["drafts.{$draft_index}.assign_tos.{$assign_to_index}.due_date.date"] = "{$prefix}: Due date must be a valid date.";
                 $messages["drafts.{$draft_index}.assign_tos.{$assign_to_index}.due_time.required"] = "{$prefix}: " . $this->getTimeFormatErrorMessage('due time');

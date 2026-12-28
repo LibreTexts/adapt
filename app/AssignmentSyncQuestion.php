@@ -558,7 +558,8 @@ class AssignmentSyncQuestion extends Model
                                                                         $open_ended_submission_type,
                                                                         $open_ended_text_editor,
                                                  BetaCourseApproval     $betaCourseApproval,
-                                                                        $custom_rubric)
+                                                                        $custom_rubric,
+                                                 array                  $usage_properties = [])
     {
 
         switch ($assignment->points_per_question) {
@@ -578,7 +579,8 @@ class AssignmentSyncQuestion extends Model
         $question = Question::find($question_id);
         [$open_ended_submission_type, $open_ended_text_editor] = self::openEndedTypeForAssignment($open_ended_submission_type, $open_ended_text_editor);
         DB::table('assignment_question')
-            ->insertGetId([
+            ->insertGetId(array_merge([
+                'discuss_it_settings' => Helper::defaultDiscussItSettings()], $usage_properties, [
                 'assignment_id' => $assignment->id,
                 'question_id' => $question_id,
                 'order' => $assignmentSyncQuestion->getNewQuestionOrder($assignment),
@@ -587,11 +589,39 @@ class AssignmentSyncQuestion extends Model
                 'question_revision_id' => $question_revision_id,
                 'custom_rubric' => $custom_rubric,
                 'open_ended_submission_type' => $question->openEndedSubmissionTypeInAssignment($open_ended_submission_type),
-                'discuss_it_settings' => Helper::defaultDiscussItSettings(),
                 'completion_scoring_mode' => $assignment->scoring_type === 'c' ? $assignment->default_completion_scoring_mode : null,
-                'open_ended_text_editor' => $open_ended_text_editor]);
+                'open_ended_text_editor' => $open_ended_text_editor]));
         $assignmentSyncQuestion->updatePointsBasedOnWeights($assignment);
         $betaCourseApproval->updateBetaCourseApprovalsForQuestion($assignment, $question_id, 'add');
+    }
+
+    /**
+     * What a question brings with it, other than its open-ended type and rubric, when it's imported from another
+     * assignment.  Points, scoring and anything tied to the other assignment (topics, drafts, links, clicker times)
+     * stay behind.
+     *
+     * @param object $assignment_question
+     * @return array
+     */
+    public static function usagePropertiesToImport(object $assignment_question): array
+    {
+        $usage_properties = [];
+        foreach (['can_submit_work_override',
+                     'open_ended_default_text',
+                     'flashcard_card_settings',
+                     'use_existing_rubric',
+                     'custom_question_title',
+                     'custom_clicker_time_to_submit',
+                     'release_solution_when_question_is_closed',
+                     'assignment_information_shown_in_iframe',
+                     'submission_information_shown_in_iframe',
+                     'attribution_information_shown_in_iframe'] as $key) {
+            $usage_properties[$key] = $assignment_question->{$key};
+        }
+        if ($assignment_question->discuss_it_settings) {
+            $usage_properties['discuss_it_settings'] = Helper::makeDiscussItSettingsBackwardsCompatible($assignment_question->discuss_it_settings);
+        }
+        return $usage_properties;
     }
 
     /**

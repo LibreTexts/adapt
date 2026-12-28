@@ -237,28 +237,74 @@ class SubmissionTimeLimitPolicyTest extends TestCase
             ]);
     }
 
-    #[\PHPUnit\Framework\Attributes\Test]
-    public function never_started_and_past_due_with_a_late_accepting_policy_is_let_through_with_no_timer_at_all()
+    private function acceptLateWork(string $late_policy = 'marked late'): void
     {
-        // Intended behavior (confirmed with the product owner): once the
-        // window has closed, a student who never started should get the
-        // normal late-submission experience, not be blocked or handed a
-        // timer at this point - the personal time limit only ever applies
-        // to someone who actually started it while the window was open.
-        $this->assignment->late_policy = 'deduction';
+        $this->assignment->late_policy = $late_policy;
         $this->assignment->save();
-        $this->assign_to_timing->due = Carbon::now()->subMinute();
         $this->assign_to_timing->final_submission_deadline = Carbon::now()->addDay();
+        $this->assign_to_timing->save();
+    }
+
+    #[\PHPUnit\Framework\Attributes\Test]
+    public function a_late_student_has_to_start_the_timer_if_late_work_is_accepted()
+    {
+        // Late students are timed like everyone else (this used to let them
+        // through with no timer at all).
+        foreach (['deduction', 'marked late'] as $late_policy) {
+            DB::table('assign_to_timing_starts')->delete();
+            $this->acceptLateWork($late_policy);
+            $this->assign_to_timing->due = Carbon::now()->subMinute();
+            $this->assign_to_timing->save();
+
+            $this->actingAs($this->student_user)
+                ->getJson($this->canSubmitUrl())
+                ->assertJson([
+                    'type' => 'error',
+                    'message' => 'No responses will be saved since you have not started the timer for this assignment.'
+                ]);
+
+            $this->startTimer($this->student_user);
+            $this->actingAs($this->student_user)
+                ->getJson($this->canSubmitUrl())
+                ->assertJson(['type' => 'success']);
+
+            DB::table('assign_to_timing_starts')->update(['expires_at' => Carbon::now()->subSecond()]);
+            $this->actingAs($this->student_user)
+                ->getJson($this->canSubmitUrl())
+                ->assertJson([
+                    'type' => 'error',
+                    'message' => 'No responses will be saved since your time limit for this assignment has expired.'
+                ]);
+        }
+    }
+
+    #[\PHPUnit\Framework\Attributes\Test]
+    public function a_student_who_started_before_the_due_date_keeps_their_time_if_late_work_is_accepted()
+    {
+        $this->acceptLateWork();
+        $this->assign_to_timing->due = Carbon::now()->addMinutes(5);
+        $this->assign_to_timing->save();
+        $this->startTimer($this->student_user); //10 minutes
+
+        //the due date passes while the timer is still running
+        $this->assign_to_timing->due = Carbon::now()->subMinute();
+        $this->assign_to_timing->save();
+        $this->actingAs($this->student_user)
+            ->getJson($this->canSubmitUrl())
+            ->assertJson(['type' => 'success']);
+    }
+
+    #[\PHPUnit\Framework\Attributes\Test]
+    public function never_started_and_past_the_final_submission_deadline_is_closed()
+    {
+        $this->acceptLateWork();
+        $this->assign_to_timing->due = Carbon::now()->subDay();
+        $this->assign_to_timing->final_submission_deadline = Carbon::now()->subMinute();
         $this->assign_to_timing->save();
 
         $this->actingAs($this->student_user)
             ->getJson($this->canSubmitUrl())
-            ->assertJson(['type' => 'success']);
-
-        $this->assertDatabaseMissing('assign_to_timing_starts', [
-            'assign_to_timing_id' => $this->assign_to_timing->id,
-            'user_id' => $this->student_user->id,
-        ]);
+            ->assertJson(['type' => 'error', 'message' => 'No more late responses are being accepted.']);
     }
 
     #[\PHPUnit\Framework\Attributes\Test]

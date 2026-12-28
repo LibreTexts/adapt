@@ -144,7 +144,7 @@
         </div>
       </template>
       <b-alert variant="info" show style="font-size:90%">
-        Assignments will be shown the specified amount of time <strong>before</strong> your first "available on".
+        Assignments will be shown the specified amount of time <strong>before</strong> your first "open date".
         Scores,
         solutions, and statistics will be released the specified amount of time <strong>after</strong> your last due
         date
@@ -204,7 +204,7 @@
             />
           </td>
           <td>
-            before your {{ first() }} "available on"
+            before your {{ first() }} "open date"
           </td>
           <td v-show="false">
             <toggle-button

@@ -43,6 +43,103 @@
         </b-button>
       </template>
     </b-modal>
+    <AllFormErrors :all-form-errors="allFormErrors" modal-id="modal-form-errors-import-deadlines" />
+    <b-modal id="modal-import-assign-tos"
+             title="Import Deadlines"
+             size="lg"
+             no-close-on-backdrop
+    >
+      <p>
+        Copy the groups, dates and time limits from another assignment in this course. They'll replace the deadlines
+        currently on this page, and nothing is saved until you save the assignment.
+      </p>
+      <b-form-group label-cols-sm="4" label-cols-lg="3" label-for="import-assign-tos-assignment" label="Import from*">
+        <b-form-select id="import-assign-tos-assignment"
+                       v-model="importAssignTosForm.assignment_id"
+                       :options="importAssignTosOptions"
+                       :class="{ 'is-invalid': importAssignTosForm.errors.has('assignment_id') }"
+                       @change="importAssignTosForm.errors.clear('assignment_id')"
+        />
+        <has-error :form="importAssignTosForm" field="assignment_id" />
+      </b-form-group>
+      <b-form-group label-cols-sm="4" label-cols-lg="3" label-for="import-assign-tos-shifting-method" label="Dates*">
+        <b-form-radio-group id="import-assign-tos-shifting-method"
+                            v-model="importAssignTosForm.shifting_method"
+                            stacked
+                            class="pt-2"
+                            @change="clearImportAssignTosDateErrors"
+        >
+          <b-form-radio value="none">
+            Keep the same dates
+          </b-form-radio>
+          <b-form-radio value="period of time">
+            Shift by a period of time
+          </b-form-radio>
+          <b-form-radio value="first open date">
+            Provide a new first open date and shift the rest by the same amount
+          </b-form-radio>
+        </b-form-radio-group>
+      </b-form-group>
+      <b-form-group v-if="importAssignTosForm.shifting_method === 'period of time'"
+                    label-cols-sm="4"
+                    label-cols-lg="3"
+                    label-for="import-assign-tos-shift-by"
+                    label="Shift by*"
+      >
+        <b-form-input id="import-assign-tos-shift-by"
+                      v-model="importAssignTosForm.shift_by"
+                      placeholder="e.g. 7 days or -1 week"
+                      style="width:250px"
+                      :class="{ 'is-invalid': importAssignTosForm.errors.has('shift_by') }"
+                      @input="importAssignTosForm.errors.clear('shift_by')"
+        />
+        <has-error :form="importAssignTosForm" field="shift_by" />
+      </b-form-group>
+      <b-form-group v-if="importAssignTosForm.shifting_method === 'first open date'"
+                    label-cols-sm="4"
+                    label-cols-lg="3"
+                    label-for="import-assign-tos-open-date"
+                    label="First Open Date*"
+      >
+        <b-form-row>
+          <b-col lg="7">
+            <b-form-datepicker id="import-assign-tos-open-date"
+                               v-model="importAssignTosForm.open_date"
+                               :min="min"
+                               class="datepicker"
+                               :class="{ 'is-invalid': importAssignTosForm.errors.has('open_date') }"
+                               @input="importAssignTosForm.errors.clear('open_date')"
+            />
+            <has-error :form="importAssignTosForm" field="open_date" />
+          </b-col>
+          <b-col>
+            <vue-timepicker id="import-assign-tos-open-time"
+                            v-model="importAssignTosForm.open_time"
+                            format="h:mm A"
+                            manual-input
+                            input-class="custom-timepicker-class"
+                            :class="{ 'is-invalid': importAssignTosForm.errors.has('open_time') }"
+                            @input="importAssignTosForm.errors.clear('open_time')"
+            >
+              <template v-slot:icon>
+                <b-icon-clock />
+              </template>
+            </vue-timepicker>
+            <ErrorMessage v-if="importAssignTosForm.errors.has('open_time')"
+                          :message="importAssignTosForm.errors.get('open_time')"
+            />
+          </b-col>
+        </b-form-row>
+      </b-form-group>
+      <template #modal-footer>
+        <b-button size="sm" @click="$bvModal.hide('modal-import-assign-tos')">
+          Cancel
+        </b-button>
+        <b-button size="sm" variant="primary" :disabled="importingAssignTos" @click="importAssignTos">
+          Import
+        </b-button>
+      </template>
+    </b-modal>
     <b-form v-if="!isLoading" ref="form">
       <div v-if="isLocked(hasSubmissionsOrFileSubmissions) && !isFormativeCourse">
         <b-alert variant="info" show>
@@ -2001,6 +2098,15 @@
               Deadlines
             </h2>
             <ConsultInsight :url="'https://commons.libretexts.org/insight/deadlines-settings'" />
+            <b-button v-if="courseId && form.assessment_type !== 'clicker'"
+                      variant="outline-primary"
+                      size="sm"
+                      class="ml-auto"
+                      aria-label="Import deadlines from another assignment"
+                      @click="initImportAssignTos"
+            >
+              Import
+            </b-button>
           </div>
         </template>
         <b-form-group
@@ -2069,7 +2175,7 @@
             </b-form-group>
             <b-form-group label-cols-sm="4" label-cols-lg="3" :label-for="`available_from_${index}`">
               <template v-slot:label>
-                Available on*
+                Open Date*
               </template>
               <b-form-row>
                 <b-col lg="7">
@@ -2194,8 +2300,9 @@
                 <QuestionCircleTooltip :id="'time_limit_tooltip'" />
                 <b-tooltip target="time_limit_tooltip" delay="250" triggers="hover focus">
                   Once a student starts this assignment, they must finish within this amount of time (e.g. "1 hour").
-                  Leave blank for no personal time limit. This will never extend a student's time past the due date
-                  above.
+                  Leave blank for no personal time limit. The clock always stops at the due date above or, if you
+                  accept late work, at the final submission deadline. You can give individual students more time in
+                  the assignment's Overrides.
                 </b-tooltip>
               </template>
               <b-form-row>
@@ -2390,6 +2497,15 @@ export default {
     assignToSections: [],
     assignToUsers: [],
     selectedAssignTo: '',
+    importAssignTosForm: new Form({
+      assignment_id: null,
+      shifting_method: 'none',
+      shift_by: '',
+      open_date: '',
+      open_time: '9:00 AM'
+    }),
+    importAssignTosOptions: [],
+    importingAssignTos: false,
     originalAssignment: {},
     assignmentGroupForm: new Form({
       assignment_group: ''
@@ -2651,13 +2767,100 @@ export default {
     updateShowHideRelease (item) {
       this.form[item] = 1 - this.form[item]
     },
-    addAssignTo () {
+    async initImportAssignTos () {
+      if (this.form.assign_tos.some(assignTo => assignTo.time_limit_locked)) {
+        this.$noty.error('You cannot replace the deadlines since students have already started this timed assignment.')
+        return false
+      }
+      try {
+        const { data } = await axios.get(`/api/assign-tos/course/${this.courseId}/assignments`)
+        if (data.type === 'error') {
+          this.$noty.error(data.message)
+          return false
+        }
+        const assignments = data.assignments.filter(assignment => +assignment.id !== +this.assignmentId)
+        if (!assignments.length) {
+          this.$noty.info('There are no other assignments in this course to import from.')
+          return false
+        }
+        this.importAssignTosOptions = [{ value: null, text: 'Please choose an assignment' }].concat(assignments.map(assignment => ({
+          value: assignment.id,
+          text: `${assignment.name} (opens ${this.$moment(assignment.first_open_date, 'YYYY-MM-DD HH:mm:ss').format('M/D/YY')})`
+        })))
+        this.importAssignTosForm.reset()
+        this.importAssignTosForm.clear()
+        this.$bvModal.show('modal-import-assign-tos')
+      } catch (error) {
+        this.$noty.error(error.message)
+      }
+    },
+    clearImportAssignTosDateErrors () {
+      ['shift_by', 'open_date', 'open_time'].forEach(field => this.importAssignTosForm.errors.clear(field))
+    },
+    async importAssignTos () {
+      this.importingAssignTos = true
+      try {
+        const { data } = await this.importAssignTosForm.get(`/api/assign-tos/course/${this.courseId}/import`,
+          { params: this.importAssignTosForm.data() })
+        if (data.type === 'error') {
+          this.importAssignTosForm.errors.set('assignment_id', data.message)
+          this.showImportAssignTosErrors()
+        } else if (data.assign_tos.length <= this.form.assign_tos.length || this.canAddAssignTos()) {
+          this.replaceAssignTos(data)
+        }
+      } catch (error) {
+        if (!error.message.includes('status code 422')) {
+          this.$noty.error(error.message)
+        } else {
+          this.showImportAssignTosErrors()
+        }
+      }
+      this.importingAssignTos = false
+    },
+    showImportAssignTosErrors () {
+      this.allFormErrors = this.importAssignTosForm.errors.flatten()
+      this.$bvModal.show('modal-form-errors-import-deadlines')
+    },
+    replaceAssignTos (data) {
+      const acceptLate = this.form.late_policy !== 'not accepted'
+      const missingFinalSubmissionDeadline = data.assign_tos.some(assignTo => !assignTo.final_submission_deadline_date)
+      this.form.errors.clear()
+      this.form.assign_tos = data.assign_tos.map(assignTo => ({
+        ...assignTo,
+        selectedGroup: null,
+        time_limit_locked: false,
+        // used by updateFinalSubmissionDate if late work is accepted later on
+        due: `${assignTo.due_date} ${assignTo.due_time}`,
+        final_submission_deadline: assignTo.final_submission_deadline_date,
+        final_submission_deadline_date: assignTo.final_submission_deadline_date || assignTo.due_date,
+        final_submission_deadline_time: assignTo.final_submission_deadline_time || assignTo.due_time
+      }))
+      this.$bvModal.hide('modal-import-assign-tos')
+      this.$nextTick(() => {
+        this.fixDatePickerAccessibilityForDates()
+      })
+      let message = 'The deadlines have been imported. Please review them and then save the assignment.'
+      if (data.groups_not_imported.length) {
+        message += ` Not imported since they are no longer in the course: ${data.groups_not_imported.join(', ')}.`
+      }
+      if (acceptLate && missingFinalSubmissionDeadline) {
+        message += ' The other assignment does not accept late work, so please set the final submission deadline.'
+      }
+      this.$noty.info(message)
+    },
+    canAddAssignTos () {
       let releasedToUnset = []
       if (this.form.show_scores && this.form.assessment_type === 'delayed') releasedToUnset.push('"scores"')
       if (this.form.solutions_released) releasedToUnset.push('"solutions"')
       if (this.form.students_can_view_assignment_statistics) releasedToUnset.push('"statistics"')
       if (releasedToUnset.length) {
         this.$noty.error(`Please un-release ${releasedToUnset.join(', ')} before adding another assign to.`)
+        return false
+      }
+      return true
+    },
+    addAssignTo () {
+      if (!this.canAddAssignTos()) {
         return false
       }
       let newAssignTo = this.defaultAssignTos(this.$moment, this.courseStartDate, this.courseEndDate)

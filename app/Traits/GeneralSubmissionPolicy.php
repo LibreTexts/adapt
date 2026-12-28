@@ -169,16 +169,19 @@ trait GeneralSubmissionPolicy
                 ->where('user_id', $user->id)
                 ->first();
 
-            $window_is_open = strtotime($available_from) <= time() && strtotime($due) >= time();
+            // If late work is accepted, the window stays open until the final
+            // submission deadline: late students are timed like everyone else.
+            $cutoff = strtotime($assignment->timeLimitCutoff($assign_to_timing));
+            $window_is_open = strtotime($available_from) <= time() && $cutoff >= time();
 
-            // A real student who never started gets the normal late-policy
-            // fallthrough below once the window closes - no timer, but not
-            // blocked either. A fake student is exempt from that leniency:
-            // since start() lets them begin the timer past due specifically
-            // so instructors can test the timed-out experience, they must
-            // still be required to actually start it first, the same as if
-            // the window were open.
-            $past_due_already = strtotime($due) < time();
+            // A real student who never started gets the normal due date and
+            // late policy handling below once the window closes. A fake
+            // student is exempt from that leniency: since start() lets them
+            // begin the timer after the window has closed specifically so
+            // instructors can test the timed-out experience, they must still
+            // be required to actually start it first, the same as if the
+            // window were open.
+            $past_due_already = $cutoff < time();
             if ((!$timing_start || !$timing_start->started_at)
                 && ($window_is_open || ($user->fake_student && $past_due_already))) {
                 $response['message'] = 'No responses will be saved since you have not started the timer for this assignment.';
@@ -189,7 +192,7 @@ trait GeneralSubmissionPolicy
                 return $response;
             }
             // Never started and the window has since closed (before
-            // available_from, or past due) - deliberately falls through to
+            // available_from, or past the cutoff) - deliberately falls through to
             // the normal available-from/due-date handling below rather than
             // reporting "not started", since the real reason it's closed is
             // the window, not the personal timer.
@@ -247,11 +250,11 @@ trait GeneralSubmissionPolicy
                     && $timing_start->started_at
                     && time() <= strtotime($timing_start->expires_at)) {
                     // Their personal timer is still running past the group's
-                    // due date - the only way that happens is an instructor
-                    // deliberately extending it (addTime/setTime can push
-                    // expires_at past due; automatic starts never do). Let
-                    // that override stand rather than blocking on the
-                    // general due date underneath it.
+                    // due date: either late work is accepted (automatic starts
+                    // end by the final submission deadline) or an instructor
+                    // deliberately extended it with addTime/setTime. Let the
+                    // timer stand rather than blocking on the due date or the
+                    // final submission deadline underneath it.
                     $response['type'] = 'success';
                     return $response;
                 }

@@ -50,7 +50,7 @@ class IsADateLaterThan implements Rule
      */
     public function message()
     {
-        $message = "Due date/time must be after the available on date/time.";
+        $message = "Due date/time must be after the open date/time.";
 
         if ($this->prefix) {
             return $this->prefix . ': ' . $message;

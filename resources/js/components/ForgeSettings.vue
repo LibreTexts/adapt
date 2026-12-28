@@ -347,14 +347,14 @@
                       <strong>{{ getGroupName(assignTo, assignToIndex) }}</strong>
                     </div>
 
-                    <!-- Available on -->
+                    <!-- Open Date -->
                     <b-form-group
                       label-cols-sm="4"
                       label-cols-lg="3"
                       :label-for="`draft_available_from_${draftIndex}_${assignToIndex}`"
                     >
                       <template v-slot:label>
-                        Available on*
+                        Open Date*
                       </template>
                       <b-form-row>
                         <b-col lg="7">

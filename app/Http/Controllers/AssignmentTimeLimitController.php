@@ -110,6 +110,14 @@ class AssignmentTimeLimitController extends Controller
         $response['type'] = 'success';
         $response['time_limit'] = $assign_to_timing->time_limit;
         $response['due'] = $assign_to_timing->due;
+        //so that students see how long they'll really have before they start.  Fake students' clocks are never cut short.
+        if (!$user->fake_student) {
+            $cutoff = $assignment->timeLimitCutoff($assign_to_timing);
+            $response['cutoff'] = $this->convertUTCMysqlFormattedDateToLocalDateAndTime($cutoff, Auth::user()->time_zone);
+            $response['cutoff_seconds_left'] = strtotime($cutoff) - time();
+            $response['local_due'] = $this->convertUTCMysqlFormattedDateToLocalDateAndTime($assign_to_timing->due, Auth::user()->time_zone);
+            $response['due_seconds_left'] = strtotime($assign_to_timing->due) - time();
+        }
         $start = Carbon::now();
         $response['time_limit_seconds'] = $start->copy()->add(CarbonInterval::make($assign_to_timing->time_limit))->getTimestamp() - $start->getTimestamp();
         $response['started_at'] = ($timing_start && $timing_start->started_at)
@@ -194,7 +202,8 @@ class AssignmentTimeLimitController extends Controller
                 $response['message'] = 'This assignment is not yet available.';
                 return $response;
             }
-            if (strtotime($assign_to_timing->due) < time() && !$user->fake_student) {
+            $cutoff = $assignment->timeLimitCutoff($assign_to_timing);
+            if (strtotime($cutoff) < time() && !$user->fake_student) {
                 $response['message'] = 'This assignment is past due and can no longer be started.';
                 return $response;
             }
@@ -215,12 +224,13 @@ class AssignmentTimeLimitController extends Controller
             $interval = CarbonInterval::make($assign_to_timing->time_limit);
             $expires_at = $now->copy()->add($interval);
 
-            // Automatic starts always cap at the group's due date - only an
+            // Automatic starts always cap at the group's due date or, if late
+            // work is accepted, the final submission deadline - only an
             // explicit instructor add/set action (below) can push a student's
-            // personal expiry past due. Fake students are exempt.
-            $due = Carbon::parse($assign_to_timing->due);
-            if ($expires_at->greaterThan($due) && !$user->fake_student) {
-                $expires_at = $due;
+            // personal expiry past that. Fake students are exempt.
+            $cutoff = Carbon::parse($cutoff);
+            if ($expires_at->greaterThan($cutoff) && !$user->fake_student) {
+                $expires_at = $cutoff;
             }
 
             DB::table('assign_to_timing_starts')->updateOrInsert(

@@ -2677,8 +2677,13 @@
             <b-icon-stopwatch font-scale="1.8" variant="primary" class="mb-2"/>
             <h5 class="mb-2">Timed Assignment</h5>
             <p class="mb-3">
-              Once you click Start, you'll have <strong>{{ formattedTimeLimit }}</strong> to finish. The clock
+              Once you click Start, you'll have <strong>{{ timeToFinish }}</strong> to finish<span
+                v-if="timerIsCutShort"
+              > instead of the full {{ formattedTimeLimit }}, since {{ timerCutoffReason }}</span>. The clock
               can't be paused once it begins.
+            </p>
+            <p v-if="timerRunsPastDue" class="mb-3">
+              {{ timerLateMessage }}
             </p>
             <b-button variant="primary" size="lg" :disabled="startingAssignmentTimer" @click="startAssignmentTimer">
               <b-spinner v-if="startingAssignmentTimer" small class="mr-1"/>
@@ -4590,6 +4595,14 @@ export default {
     // until the assign-to group's due date). Populated by getTimeLimitStatus().
     timeLimit: null,
     timeLimitSeconds: null,
+    // when the clock has to stop and the due date: local times to show, and timestamps to compare to timerNow
+    timerCutoff: null,
+    timerCutoffAt: null,
+    timerCutoffPassed: false,
+    timerDue: null,
+    timerDueAt: null,
+    timerNow: Date.now(),
+    timerNowInterval: null,
     timingStartedAt: null,
     timingExpiresAt: null,
     timingSecondsLeft: 0,
@@ -4716,23 +4729,43 @@ export default {
         /\.pdf$/i.test(this.files[0].name)
     },
     formattedTimeLimit () {
-      if (!this.timeLimitSeconds) {
-        return this.timeLimit
+      return this.timeLimitSeconds ? this.formatDuration(this.timeLimitSeconds) : this.timeLimit
+    },
+    // What the student really gets if they start now: the clock stops at the due date or, if late work is accepted, at
+    // the final submission deadline (Assignment::timeLimitCutoff())
+    secondsToFinish () {
+      return this.timerCutoffAt === null
+        ? this.timeLimitSeconds
+        : Math.max(0, Math.min(this.timeLimitSeconds, Math.floor((this.timerCutoffAt - this.timerNow) / 1000)))
+    },
+    timerIsCutShort () {
+      return Boolean(this.timeLimitSeconds) && this.secondsToFinish < this.timeLimitSeconds
+    },
+    timeToFinish () {
+      if (!this.timerIsCutShort) {
+        return this.formattedTimeLimit
       }
-      const hours = Math.floor(this.timeLimitSeconds / 3600)
-      const minutes = Math.floor((this.timeLimitSeconds % 3600) / 60)
-      const seconds = this.timeLimitSeconds % 60
-      const parts = []
-      if (hours > 0) {
-        parts.push(`${hours} hour${hours === 1 ? '' : 's'}`)
-      }
-      if (minutes > 0) {
-        parts.push(`${minutes} minute${minutes === 1 ? '' : 's'}`)
-      }
-      if (seconds > 0 || parts.length === 0) {
-        parts.push(`${seconds} second${seconds === 1 ? '' : 's'}`)
-      }
-      return parts.join(', ')
+      // whole minutes, rounded down, until the last minute
+      return this.formatDuration(this.secondsToFinish >= 60
+        ? this.secondsToFinish - this.secondsToFinish % 60
+        : this.secondsToFinish)
+    },
+    timerCutoffReason () {
+      const cutoff = this.$moment(this.timerCutoff).format('M/D/YY [at] h:mm A')
+      return this.timerCutoff === this.timerDue
+        ? `this assignment is due ${cutoff}`
+        : `late work isn't accepted after ${cutoff}`
+    },
+    // only possible when late work is accepted
+    timerRunsPastDue () {
+      return this.timerDueAt !== null && this.timerCutoffAt > this.timerDueAt &&
+        this.timerNow + this.secondsToFinish * 1000 > this.timerDueAt
+    },
+    timerLateMessage () {
+      const due = this.$moment(this.timerDue).format('M/D/YY [at] h:mm A')
+      return this.timerNow > this.timerDueAt
+        ? `This assignment was due ${due}, so your work will be counted as late.`
+        : `Anything you submit after the due date, ${due}, will be counted as late.`
     },
     // Gates question content for a student on a timed assignment who hasn't
     // started yet. Checking timeLimit/timingStartedAt directly (rather than
@@ -4748,20 +4781,20 @@ export default {
     // which resets to '' synchronously at the top of every changePage()
     // call and only reaches its real value ('not started'/'open'/'closed')
     // after a separate canSubmit() round-trip - relying on it alone causes
-    // a visible flash. timeLimit/timingStartedAt/timingExpired/pastDue are
+    // a visible flash. timeLimit/timingStartedAt/timingExpired/timerCutoffPassed are
     // all populated by earlier awaited calls before question rendering
     // begins, so there's no gap to flash through here.
     blockedPendingTimerStart () {
       if (this.user.role !== 3 || !this.timeLimit || this.timingStartedAt || this.timingExpired) {
         return false
       }
-      // Once the assignment is genuinely past due, a real student falls
-      // through to the ordinary closed/late-policy experience instead (no
-      // timer at all - see GeneralSubmissionPolicy) rather than being stuck
-      // behind a Start prompt they can no longer act on. Fake students stay
-      // gated even past due, since start() deliberately still lets them
-      // begin the timer then, to test the timed-out experience.
-      return this.user.fake_student || !this.pastDue
+      // Once the timer can no longer be started (past due or, if late work
+      // is accepted, past the final submission deadline), a real student
+      // falls through to the ordinary closed experience instead rather than
+      // being stuck behind a Start prompt they can no longer act on. Fake
+      // students stay gated even then, since start() deliberately still lets
+      // them begin the timer, to test the timed-out experience.
+      return Boolean(this.user.fake_student) || !this.timerCutoffPassed
     },
     allFlashcards () {
       if (this.assessmentType !== 'flashcard') return []
@@ -5029,6 +5062,7 @@ export default {
     window.removeEventListener('resize', this.resizeHandler)
     document.removeEventListener('visibilitychange', this.handleVisibilityChange)
     clearInterval(this.autoSaveInterval)
+    clearInterval(this.timerNowInterval)
     window.removeEventListener('beforeunload', this.handleBeforeUnload)
     if (this.reviewQuestionPollingSetInterval) {
       clearInterval(this.reviewQuestionPollingSetInterval)
@@ -6947,6 +6981,19 @@ export default {
         }
         this.timeLimit = data.time_limit
         this.timeLimitSeconds = data.time_limit_seconds ?? null
+        this.timerNow = Date.now()
+        this.timerCutoff = data.cutoff ?? null
+        this.timerCutoffAt = data.cutoff ? this.timerNow + data.cutoff_seconds_left * 1000 : null
+        this.timerCutoffPassed = Boolean(data.cutoff) && data.cutoff_seconds_left < 0
+        this.timerDue = data.local_due ?? null
+        this.timerDueAt = data.local_due ? this.timerNow + data.due_seconds_left * 1000 : null
+        // keeps the time in the Start prompt current if they leave the page open before starting
+        clearInterval(this.timerNowInterval)
+        if (this.blockedPendingTimerStart) {
+          this.timerNowInterval = setInterval(() => {
+            this.timerNow = Date.now()
+          }, 1000)
+        }
         this.timingStartedAt = data.started_at
         this.timingExpiresAt = data.expires_at
         this.timingSecondsLeft = (data.seconds_left || 0) * 1000
@@ -6954,6 +7001,22 @@ export default {
       } catch (error) {
         this.$noty.error(error.message)
       }
+    },
+    formatDuration (totalSeconds) {
+      const hours = Math.floor(totalSeconds / 3600)
+      const minutes = Math.floor((totalSeconds % 3600) / 60)
+      const seconds = totalSeconds % 60
+      const parts = []
+      if (hours > 0) {
+        parts.push(`${hours} hour${hours === 1 ? '' : 's'}`)
+      }
+      if (minutes > 0) {
+        parts.push(`${minutes} minute${minutes === 1 ? '' : 's'}`)
+      }
+      if (seconds > 0 || parts.length === 0) {
+        parts.push(`${seconds} second${seconds === 1 ? '' : 's'}`)
+      }
+      return parts.join(', ')
     },
     async startAssignmentTimer () {
       if (this.startingAssignmentTimer) {
@@ -6965,6 +7028,7 @@ export default {
         if (data.type === 'error') {
           this.$noty.error(data.message)
         } else {
+          clearInterval(this.timerNowInterval)
           this.timingStartedAt = new Date().toISOString()
           this.timingExpiresAt = data.expires_at
           this.timingSecondsLeft = (data.seconds_left || 0) * 1000

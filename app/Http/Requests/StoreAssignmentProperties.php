@@ -290,8 +290,8 @@ class StoreAssignmentProperties extends FormRequest
             foreach ($this->assign_tos as $key => $assign_to) {
                 $messages["groups_$key.required"] = 'The assign to field is required.';
                 $messages["available_from_date_$key.required"] = 'This date is required.';
-                $messages["available_from_time_$key.required"] = $this->getTimeFormatErrorMessage('available on');
-                $messages["available_from_time_$key.date_format"] = $this->getTimeFormatErrorMessage('available on');
+                $messages["available_from_time_$key.required"] = $this->getTimeFormatErrorMessage('open date');
+                $messages["available_from_time_$key.date_format"] = $this->getTimeFormatErrorMessage('open date');
                 $messages["due_time_$key.required"] = $this->getTimeFormatErrorMessage('due time');
                 $messages["due_time_$key.date_format"] = $this->getTimeFormatErrorMessage('due time');
                 $messages["final_submission_deadline_time_$key.date_format"] = $this->getTimeFormatErrorMessage('final submission deadline time');

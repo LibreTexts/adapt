@@ -433,6 +433,20 @@ class Assignment extends Model
     }
 
     /**
+     * When a student's personal time limit has to end: the due date or, if late work is accepted, the final submission
+     * deadline.  Only an instructor adding or setting time can go past this.
+     *
+     * @param $assign_to_timing
+     * @return string
+     */
+    public function timeLimitCutoff($assign_to_timing): string
+    {
+        return in_array($this->late_policy, ['deduction', 'marked late']) && $assign_to_timing->final_submission_deadline
+            ? $assign_to_timing->final_submission_deadline
+            : $assign_to_timing->due;
+    }
+
+    /**
      * @param int $user_role
      * @return array
      */

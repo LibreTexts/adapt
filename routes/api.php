@@ -345,6 +345,8 @@ Route::group(['middleware' => ['auth:api', 'analytics','rate.limit.by.user']], f
     Route::post('/ckeditor/upload&responseType=json', 'CKEditorController@upload');
 
     Route::get('/assign-to-groups/{course}', 'AssignToGroupController@assignToGroups');
+    Route::get('/assign-tos/course/{course}/assignments', 'AssignToGroupController@getAssignmentsToImportFrom');
+    Route::get('/assign-tos/course/{course}/import', 'AssignToGroupController@getAssignTosToImport');
 
     Route::get('/schools/public-courses', 'SchoolController@getSchoolsWithPublicCourses');
     Route::get('/courses', 'CourseController@index');

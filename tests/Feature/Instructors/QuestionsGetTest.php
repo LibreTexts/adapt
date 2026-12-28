@@ -452,14 +452,14 @@ class QuestionsGetTest extends TestCase
     }
 
     #[Test]
-    public function a_question_no_longer_in_the_adapt_ids_assignment_is_added_with_the_default_settings()
+    public function a_question_no_longer_in_the_adapt_ids_assignment_is_added_with_a_note()
     {
         $question = factory(Question::class)->create(['page_id' => 987654]);
         $old_assignment = factory(Assignment::class)->create(['course_id' => $this->assignment->course_id]);
         $this->directImport("$old_assignment->id-$question->id")
             ->assertJson(['type' => 'success',
                 'direct_import_id_added_to_assignment' => "$old_assignment->id-$question->id",
-                'direct_import_note' => "Question $question->id is not in assignment $old_assignment->id, so it was added using the default settings."]);
+                'direct_import_note' => "Question $question->id isn't in assignment $old_assignment->id, so nothing customized there, such as a rubric, could be brought in. If you meant a different assignment, please check the ID."]);
         $this->assertDatabaseHas('assignment_question', ['assignment_id' => $this->assignment->id, 'question_id' => $question->id]);
     }
 
@@ -469,12 +469,18 @@ class QuestionsGetTest extends TestCase
         $question = factory(Question::class)->create(['page_id' => 987654]);
         $other_assignment = factory(Assignment::class)->create(['course_id' => $this->assignment->course_id]);
         DB::table('assignment_question')->insert(['assignment_id' => $other_assignment->id,
-            'question_id' => $question->id, 'points' => 10, 'order' => 1, 'open_ended_submission_type' => 'audio']);
+            'question_id' => $question->id, 'points' => 37, 'order' => 1, 'open_ended_submission_type' => 'audio',
+            'custom_question_title' => 'My title', 'open_ended_default_text' => 'Start here', 'can_submit_work_override' => 1,
+            'custom_clicker_time_to_submit' => '45 seconds', 'clicker_start' => '2026-01-01 00:00:00']);
         $this->directImport("$other_assignment->id-$question->id")
             ->assertJson(['type' => 'success'])
             ->assertJsonMissingPath('direct_import_note');
         $this->assertDatabaseHas('assignment_question', ['assignment_id' => $this->assignment->id,
-            'question_id' => $question->id, 'open_ended_submission_type' => 'audio']);
+            'question_id' => $question->id, 'open_ended_submission_type' => 'audio',
+            'custom_question_title' => 'My title', 'open_ended_default_text' => 'Start here', 'can_submit_work_override' => 1,
+            'custom_clicker_time_to_submit' => '45 seconds',
+            //these belong to the assignment it's going into
+            'points' => $this->assignment->default_points_per_question, 'clicker_start' => null]);
     }
 
     #[Test]

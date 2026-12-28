@@ -58,8 +58,8 @@
           name="shifting-method"
           value="first available on"
         >
-          Provide a new First Available On and shift all other assignments based on the difference between the two
-          Available Ons
+          Provide a new First Open Date and shift all other assignments based on the difference between the two
+          Open Dates
         </b-form-radio>
         <b-form-radio
           name="shifting-method"
@@ -71,7 +71,7 @@
           name="shifting-method"
           value="assignment date property"
         >
-          Provide a single common date for the Available On, the Due Date, or the Final Submission
+          Provide a single common date for the Open Date, the Due Date, or the Final Submission
         </b-form-radio>
       </b-form-radio-group>
 
@@ -92,7 +92,7 @@
               <ErrorMessage :message="assignmentDatePropertyError"/>
             </div>
             <div v-if="shiftDatesForm.shifting_method === 'first available on'">
-              First Available On
+              First Open Date
             </div>
           </template>
           <b-form-row>
@@ -189,7 +189,7 @@
             Name
           </th>
           <th scope="col">
-            Available On
+            Open Date
           </th>
           <th scope="col">
             Due Date
@@ -245,7 +245,7 @@
                 </b-form-checkbox>
               </th>
               <th scope="col">
-                Available On
+                Open Date
               </th>
               <th scope="col">
                 Due Date
@@ -300,7 +300,7 @@ export default {
         text: 'Choose a Property', value: null
       },
       {
-        text: 'Available On', value: 'available_from'
+        text: 'Open Date', value: 'available_from'
       },
       {
         text: 'Due Date', value: 'due'

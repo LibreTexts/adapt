@@ -145,7 +145,7 @@ export default {
         if (this.assignment.assign_tos.length === 1) {
           this.items.push(
             {
-              property: 'Available On',
+              property: 'Open Date',
               value: this.$moment(this.assignment.assign_tos[0].available_from_date + this.assignment.assign_tos[0].available_from_time, 'YYYY-MM-DD HH:mm:ss A').format('M/D/YY h:mm A')
             })
           this.items.push({

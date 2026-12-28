@@ -218,6 +218,55 @@ class AssignmentTimeLimitControllerTest extends TestCase
     }
 
     #[\PHPUnit\Framework\Attributes\Test]
+    public function if_late_work_is_accepted_the_timer_runs_past_the_due_date_but_not_past_the_final_submission_deadline()
+    {
+        $this->assignment->late_policy = 'marked late';
+        $this->assignment->save();
+        //due in 5 minutes with a 10-minute limit: 12:30 PM start, 1:00 PM due
+        foreach ([[5, 60, 600], [-5, 60, 600], [-5, 3, 180]] as [$due, $final_submission_deadline, $expected_seconds]) {
+            DB::table('assign_to_timing_starts')->delete();
+            $this->assign_to_timing->due = Carbon::now()->addMinutes($due);
+            $this->assign_to_timing->final_submission_deadline = Carbon::now()->addMinutes($final_submission_deadline);
+            $this->assign_to_timing->save();
+            $seconds_left = $this->actingAs($this->student_user)
+                ->postJson("/api/assignments/{$this->assignment->id}/time-limit/start")
+                ->assertJson(['type' => 'success'])
+                ->json('seconds_left');
+            $this->assertEqualsWithDelta($expected_seconds, $seconds_left, 3);
+        }
+    }
+
+    #[\PHPUnit\Framework\Attributes\Test]
+    public function cannot_start_after_the_final_submission_deadline()
+    {
+        $this->assignment->late_policy = 'deduction';
+        $this->assignment->save();
+        $this->assign_to_timing->due = Carbon::now()->subDay();
+        $this->assign_to_timing->final_submission_deadline = Carbon::now()->subMinute();
+        $this->assign_to_timing->save();
+        $this->actingAs($this->student_user)
+            ->postJson("/api/assignments/{$this->assignment->id}/time-limit/start")
+            ->assertJson(['type' => 'error', 'message' => 'This assignment is past due and can no longer be started.']);
+    }
+
+    #[\PHPUnit\Framework\Attributes\Test]
+    public function status_shows_when_the_clock_has_to_stop()
+    {
+        $this->assign_to_timing->due = Carbon::now()->addMinutes(5);
+        $this->assign_to_timing->final_submission_deadline = Carbon::now()->addMinutes(60);
+        $this->assign_to_timing->save();
+        foreach (['not accepted' => 300, 'marked late' => 3600, 'deduction' => 3600] as $late_policy => $expected_seconds) {
+            $this->assignment->late_policy = $late_policy;
+            $this->assignment->save();
+            $status = $this->actingAs($this->student_user)
+                ->getJson("/api/assignments/{$this->assignment->id}/time-limit/status")
+                ->json();
+            $this->assertEqualsWithDelta($expected_seconds, $status['cutoff_seconds_left'], 3);
+            $this->assertEqualsWithDelta(300, $status['due_seconds_left'], 3);
+        }
+    }
+
+    #[\PHPUnit\Framework\Attributes\Test]
     public function status_shows_no_time_limit_when_none_is_configured()
     {
         $this->assign_to_timing->time_limit = null;

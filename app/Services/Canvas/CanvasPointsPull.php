@@ -66,7 +66,7 @@ class CanvasPointsPull
             }
             //same rule as ADAPT's own Properties form (IsNotOpenOrNoSubmissions)
             return self::isOpenNow($assignment)
-                ? "This assignment is open, so its total points can't be changed until it closes (or until its \"available on\" date is moved later in ADAPT). ADAPT kept its points."
+                ? "This assignment is open, so its total points can't be changed until it closes (or until its open date is moved later in ADAPT). ADAPT kept its points."
                 : null;
         }
         if ($assignment->hasNonFakeStudentFileOrQuestionSubmissions()) {

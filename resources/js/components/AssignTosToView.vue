@@ -6,7 +6,7 @@
         Group
       </th>
       <th scope="col">
-        Available From
+        Open Date
       </th>
       <th scope="col">
         Due

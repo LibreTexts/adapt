@@ -2653,12 +2653,14 @@ class QuestionController extends Controller
             $open_ended_submission_type = $open_ended_submission_type ?: $assignment->default_open_ended_submission_type;
             $open_ended_text_editor = $assignment->default_open_ended_text_editor;
             $custom_rubric = null;
+            $usage_properties = [];
             if ($type === 'adapt id') {
                 $assignment_question = $question_to_add_info['assignment_question'];
                 if ($assignment_question) {
                     $open_ended_submission_type = $assignment_question->open_ended_submission_type;
                     $open_ended_text_editor = $assignment_question->open_ended_text_editor;
                     $custom_rubric = $assignment_question->custom_rubric;
+                    $usage_properties = AssignmentSyncQuestion::usagePropertiesToImport($assignment_question);
                 }
             }
             if (!in_array($question_id, $assignment_questions)) {
@@ -2668,10 +2670,11 @@ class QuestionController extends Controller
                     $open_ended_submission_type,
                     $open_ended_text_editor,
                     $betaCourseApproval,
-                    $custom_rubric);
+                    $custom_rubric,
+                    $usage_properties);
                 $response['direct_import_id_added_to_assignment'] = $direct_import_id;
                 if (!empty($question_to_add_info['not_in_assignment_id'])) {
-                    $response['direct_import_note'] = "Question $question_id is not in assignment {$question_to_add_info['not_in_assignment_id']}, so it was added using the default settings.";
+                    $response['direct_import_note'] = "Question $question_id isn't in assignment {$question_to_add_info['not_in_assignment_id']}, so nothing customized there, such as a rubric, could be brought in. If you meant a different assignment, please check the ID.";
                 }
             } else {
                 $response['direct_import_id_not_added_to_assignment'] = $direct_import_id;
