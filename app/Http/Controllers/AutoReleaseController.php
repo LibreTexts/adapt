@@ -88,6 +88,8 @@ class AutoReleaseController extends Controller
                 $assignment_ids = $update_item === -1 ? $course->assignments->pluck('id')->toArray() : [$update_item];
             }
             $response['immediate_releases'] = $autoRelease->immediateReleases($assignment_ids);
+            $response['held_releases'] = $autoRelease->heldReleases($assignment_ids);
+            $response['ungraded_assignments'] = $autoRelease->unreleasedWithUngradedSubmissions($assignment_ids);
             $response['type'] = 'success';
         } catch (Exception $e) {
             $h = new Handler(app());
@@ -164,7 +166,7 @@ class AutoReleaseController extends Controller
                         $autoRelease->where('type', 'assignment')
                             ->whereNotNull($auto_release)
                             ->whereIn('type_id', $assignment_ids)
-                            ->update(["{$auto_release}_activated" => $value]);
+                            ->update(array_merge(["{$auto_release}_activated" => $value], $autoRelease->clearedStall($auto_release)));
                         break;
                 }
             }
@@ -272,6 +274,8 @@ class AutoReleaseController extends Controller
             $property = $request->property . "_activated";
             $auto_release = $autoRelease->where('type', 'assignment')->where('type_id', $assignment->id)->first();
             $auto_release->{$property} = 1 - $auto_release->{$property};
+            //turning auto off and on again gives a held auto-release a fresh start
+            $auto_release->fill($autoRelease->clearedStall($request->property));
             $auto_release->save();
 
             $response['type'] = $auto_release->{$property} ? 'success' : 'info';

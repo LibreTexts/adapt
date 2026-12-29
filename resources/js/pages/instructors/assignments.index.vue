@@ -1595,7 +1595,8 @@
                 assignment. <strong>Scores</strong>, <strong>Solutions</strong>, <strong>Statistics</strong>: students
                 can see their scores, the solutions, and the class statistics.<br><br>
                 Checkmark: released. Cross: not released. Clock: scheduled to auto-release (hover for the date).
-                Lock: can't be changed.<br><br>
+                Lock: can't be changed. Orange: the auto-release is on hold because submissions still needed grading,
+                so release it yourself when you're ready.<br><br>
                 Click a badge to release or hide that item.
               </b-tooltip>
             </th>
@@ -2327,6 +2328,12 @@ import GrantLmsApiAccess from '~/components/GrantLmsApiAccess.vue'
 import CanvasSyncSettings from '~/components/CanvasSyncSettings.vue'
 import { canvasChangeLines, canvasSyncEnabled, confirmCanvasChanges, shownChangeLine } from '~/helpers/CanvasSyncConfirm'
 import { isMobile } from '~/helpers/mobileCheck'
+import {
+  confirmUngradedRelease,
+  submissionsToGrade,
+  ungradedBulkReleaseMessage,
+  ungradedReleaseMessage
+} from '~/helpers/ReleaseWarnings'
 import ShowHideAssignmentProperties from '~/components/ShowHideAssignmentProperties.vue'
 import AutoReleaseDate from '../../components/AutoReleaseDate.vue'
 import ErrorMessage from '../../components/ErrorMessage.vue'
@@ -3349,6 +3356,9 @@ What assignment parameters??? */
         changing.some(assignment => !+assignment.show_scores)) {
         warning = 'Some of these assignments don\'t show students their own scores yet, but the statistics will be shown anyway.'
       }
+      if (+value) {
+        warning = [ungradedBulkReleaseMessage(changing, column.key), warning].filter(Boolean).join(' ')
+      }
       this.bulkSettingConfirmation = {
         title: `${column.label}: ${option ? option.text : ''}`,
         column,
@@ -3467,6 +3477,12 @@ What assignment parameters??? */
         if (+assignment[key]) {
           return { key, dateKey, label, text: 'Released', class: 'text-success', icon: 'check-circle', badgeClass: released, toggleable: true }
         }
+        if (assignment[`auto_release_stalled_${key}`]) {
+          const text = +assignment.num_to_grade > 0
+            ? `Auto-release on hold: ${submissionsToGrade(assignment.num_to_grade)} still to grade`
+            : 'Auto-release was put on hold for grading, which is now done'
+          return { key, dateKey, label, text, class: 'text-warning', icon: 'exclamation-circle', badgeClass: 'release-badge-stalled', toggleable: true }
+        }
         const autoDate = assignment.auto_release_show_dates && assignment.auto_release_show_dates[dateKey]
         if (autoDate && +assignment[`auto_release_activated_${key}`]) {
           const formatted = this.$moment(autoDate, 'YYYY-MM-DD HH:mm:ss A').format('M/D/YY h:mm A')
@@ -3500,6 +3516,9 @@ What assignment parameters??? */
       }
       // Same cases the Manual checkboxes ask about before changing anything.
       let message = ''
+      if (release && ungradedReleaseMessage(assignment, key)) {
+        return confirmUngradedRelease(this, assignment, key)
+      }
       if (key === 'show_scores' && !release && assignment.assessment_type !== 'delayed') {
         message = `This is a "${assignment.assessment_type}" assignment. Typically for this type of assignment, students get immediate feedback. Are you sure that you want to hide the scores?`
       }
@@ -4218,6 +4237,12 @@ svg:focus, svg:active:focus {
 .assignment-table .release-badge-locked {
   border: 0;
   cursor: help;
+}
+
+/* auto-release on hold until the instructor releases it; dark text since white on orange is hard to read */
+.assignment-table .release-badge-stalled {
+  background-color: #fd7e14;
+  color: #212529;
 }
 
 /* e.g. Solutions on an external assignment: greyed out, with the reason in its tooltip */

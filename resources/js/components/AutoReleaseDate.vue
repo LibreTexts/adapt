@@ -41,6 +41,9 @@ export default {
       }
       if (this.assignment[assignmentProperty]) {
         return 'Now'
+      } else if (this.assignment[`auto_release_stalled_${assignmentProperty}`]) {
+        // the date has passed, but submissions still needed grading (see process:autoRelease)
+        return 'On hold'
       } else if (this.assignment.auto_release_show_dates &&
         this.assignment.auto_release_show_dates[this.property] &&
         Boolean(this.autoReleaseActivated)) {

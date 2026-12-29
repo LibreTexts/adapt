@@ -133,6 +133,67 @@ class SubmissionFile extends Model
     }
 
     /**
+     * The number of submissions which still need to be graded, for assignments that have any.
+     * This is the count behind the grader icon, the release warnings, and holding back auto-releases.
+     *
+     * @param array $assignment_ids
+     * @return array
+     */
+    public
+    function numToGradeByAssignmentId(array $assignment_ids): array
+    {
+        return $this->_toGrade($assignment_ids)
+            ->groupBy('submission_files.assignment_id')
+            ->selectRaw('submission_files.assignment_id, COUNT(*) AS num_to_grade')
+            ->pluck('num_to_grade', 'assignment_id')
+            ->toArray();
+    }
+
+    /**
+     * The assignment's questions which have submissions to grade
+     *
+     * @param int $assignment_id
+     * @param array|null $user_ids limit to these students (a grader may only have some of the sections)
+     * @return array
+     */
+    public
+    function questionIdsToGrade(int $assignment_id, ?array $user_ids = null): array
+    {
+        return $this->_toGrade([$assignment_id])
+            ->when($user_ids !== null, function ($query) use ($user_ids) {
+                $query->whereIn('submission_files.user_id', $user_ids);
+            })
+            ->distinct()
+            ->pluck('submission_files.question_id')
+            ->toArray();
+    }
+
+    /**
+     * @param array $assignment_ids
+     * @return \Illuminate\Database\Query\Builder
+     */
+    private
+    function _toGrade(array $assignment_ids)
+    {
+        return DB::table('submission_files')
+            ->join('assignments', 'submission_files.assignment_id', '=', 'assignments.id')
+            ->whereIn('submission_files.assignment_id', $assignment_ids)
+            ->whereNull('submission_files.score')
+            ->where('submission_files.type', '<>', 'no upload')
+            ->whereNotNull('submission_files.question_id')
+            //same students as Course::enrolledUsers
+            ->whereExists(function ($query) {
+                $query->select(DB::raw(1))
+                    ->from('enrollments')
+                    ->join('users', 'enrollments.user_id', '=', 'users.id')
+                    ->whereColumn('enrollments.user_id', 'submission_files.user_id')
+                    ->whereColumn('enrollments.course_id', 'assignments.course_id')
+                    ->where('users.fake_student', 0)
+                    ->where('users.formative_student', 0);
+            });
+    }
+
+    /**
      * @param $file
      * @return string
      */

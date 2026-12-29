@@ -15,6 +15,12 @@ class AutoRelease extends Model
     public const ASSIGNMENT_GROUP_PREFIX = 'assignment-group-';
 
     /**
+     * Not auto-released while submissions still need grading, since students would see an incomplete picture.
+     * Each has a {key}_stalled_at column: once set, the instructor has been emailed and must release it manually.
+     */
+    public const HELD_UNTIL_GRADED = ['show_scores', 'students_can_view_assignment_statistics'];
+
+    /**
      * Global update items are either -1 (entire course), an assignment id, or "assignment-group-{id}"
      *
      * @param $update_item
@@ -45,14 +51,89 @@ class AutoRelease extends Model
     }
 
     /**
+     * Is this item waiting for the instructor to release it manually?
+     *
+     * @param string $key
+     * @return bool
+     */
+    public function isStalled(string $key): bool
+    {
+        return in_array($key, self::HELD_UNTIL_GRADED)
+            && $this->{$key}
+            && $this->{"{$key}_activated"}
+            && $this->{"{$key}_stalled_at"};
+    }
+
+    /**
+     * The column to update, if any, so that the item can be auto-released again
+     *
+     * @param string $key
+     * @return array
+     */
+    public function clearedStall(string $key): array
+    {
+        return in_array($key, self::HELD_UNTIL_GRADED) ? ["{$key}_stalled_at" => null] : [];
+    }
+
+    /**
      * What process:autoRelease would release on its next run if "auto" were turned on for these assignments.
-     * Uses the same timing rules as that command. Clicker assignments are left out since the global update skips them.
      *
      * @param array $assignment_ids
      * @return array
      */
     public function immediateReleases(array $assignment_ids): array
     {
+        return $this->pastDueReleases($assignment_ids, false);
+    }
+
+    /**
+     * What process:autoRelease would hold back on its next run if "auto" were turned on for these assignments,
+     * because submissions still need to be graded.
+     *
+     * @param array $assignment_ids
+     * @return array
+     */
+    public function heldReleases(array $assignment_ids): array
+    {
+        return $this->pastDueReleases($assignment_ids, true);
+    }
+
+    /**
+     * Assignments with submissions to grade whose scores and/or statistics haven't been released
+     *
+     * @param array $assignment_ids
+     * @return array
+     */
+    public function unreleasedWithUngradedSubmissions(array $assignment_ids): array
+    {
+        $num_to_grade_by_assignment_id = (new SubmissionFile())->numToGradeByAssignmentId($assignment_ids);
+        return DB::table('assignments')
+            ->whereIn('id', array_keys($num_to_grade_by_assignment_id))
+            ->where(function ($query) {
+                foreach (self::HELD_UNTIL_GRADED as $key) {
+                    $query->orWhere($key, 0);
+                }
+            })
+            ->orderBy('order')
+            ->get(['id', 'name'])
+            ->map(function ($assignment) use ($num_to_grade_by_assignment_id) {
+                return ['id' => $assignment->id,
+                    'name' => $assignment->name,
+                    'num_to_grade' => $num_to_grade_by_assignment_id[$assignment->id]];
+            })
+            ->toArray();
+    }
+
+    /**
+     * Uses the same rules as process:autoRelease. Clicker assignments are left out since the global update skips them.
+     *
+     * @param array $assignment_ids
+     * @param bool $held
+     * @return array
+     */
+    private function pastDueReleases(array $assignment_ids, bool $held): array
+    {
+        $num_to_grade_by_assignment_id = (new SubmissionFile())->numToGradeByAssignmentId($assignment_ids);
         $labels = ['shown' => 'Assignment',
             'show_scores' => 'Scores',
             'solutions_released' => 'Solutions',
@@ -75,7 +156,7 @@ class AutoRelease extends Model
         $auto_releases_by_assignment_id = $this->getAutoReleasesByAssignmentId($auto_releases);
 
         $now = Carbon::now();
-        $immediate_releases = [];
+        $past_due_releases = [];
         foreach ($assignments as $assignment) {
             $auto_release = $auto_releases_by_assignment_id[$assignment->id] ?? null;
             if (!$auto_release) {
@@ -87,6 +168,10 @@ class AutoRelease extends Model
                 if ($assignment->{$key} || !$auto_release[$key]) {
                     continue;
                 }
+                $is_held = in_array($key, self::HELD_UNTIL_GRADED) && isset($num_to_grade_by_assignment_id[$assignment->id]);
+                if ($is_held !== $held) {
+                    continue;
+                }
                 $release_date = $key === 'shown'
                     ? Carbon::parse($auto_release['first_available_from'])->toImmutable()->sub($auto_release[$key])
                     : Carbon::parse($auto_release["{$key}_last_due"])->toImmutable()->add($auto_release[$key]);
@@ -96,10 +181,14 @@ class AutoRelease extends Model
                 }
             }
             if ($items) {
-                $immediate_releases[] = ['id' => $assignment->id, 'name' => $assignment->name, 'keys' => $keys, 'items' => $items];
+                $past_due_release = ['id' => $assignment->id, 'name' => $assignment->name, 'keys' => $keys, 'items' => $items];
+                if ($held) {
+                    $past_due_release['num_to_grade'] = $num_to_grade_by_assignment_id[$assignment->id];
+                }
+                $past_due_releases[] = $past_due_release;
             }
         }
-        return $immediate_releases;
+        return $past_due_releases;
     }
 
     /**
@@ -207,6 +296,9 @@ class AutoRelease extends Model
                     'solutions_released_activated' => $auto_release->solutions_released_activated,
                     'students_can_view_assignment_statistics' => $auto_release->students_can_view_assignment_statistics,
                     'students_can_view_assignment_statistics_activated' => $auto_release->students_can_view_assignment_statistics_activated,
+                    //only selected by process:autoRelease
+                    'show_scores_stalled_at' => $auto_release->show_scores_stalled_at ?? null,
+                    'students_can_view_assignment_statistics_stalled_at' => $auto_release->students_can_view_assignment_statistics_stalled_at ?? null,
                     'show_scores_last_due' => $new_last_dues['show_scores_last_due'],
                     'solutions_released_last_due' => $new_last_dues['solutions_released_last_due'],
                     'students_can_view_assignment_statistics_last_due' => $new_last_dues['students_can_view_assignment_statistics_last_due']];
@@ -328,6 +420,13 @@ class AutoRelease extends Model
             $this->where('type', $type)->where('type_id', $type_id)->delete();
         } else {
             if ($autoRelease) {
+                foreach (self::HELD_UNTIL_GRADED as $key) {
+                    //a new timing is a fresh start; saving the properties without changing the timing isn't
+                    if ($autoRelease->{$key} !== $auto_release_data[$key]
+                        || $autoRelease->{"{$key}_after"} !== $auto_release_data["{$key}_after"]) {
+                        $auto_release_data = array_merge($auto_release_data, $this->clearedStall($key));
+                    }
+                }
                 $autoRelease->update($auto_release_data);
             } else {
                 $auto_release_data['type'] = $type;

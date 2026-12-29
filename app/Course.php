@@ -412,6 +412,10 @@ class Course extends Model
                 if (isset($auto_releases_by_assignment_id[$assignment->id])) {
                     $new_auto_release = $auto_releases_by_assignment_id[$assignment->id]->replicate();
                     $new_auto_release->type_id = $imported_assignment->id;
+                    foreach (AutoRelease::HELD_UNTIL_GRADED as $held_key) {
+                        //the imported assignment has no submissions yet
+                        $new_auto_release->{"{$held_key}_stalled_at"} = null;
+                    }
                     $new_auto_release->save();
                 }
                 $default_timing = DB::table('assign_to_timings')

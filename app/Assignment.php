@@ -561,17 +561,7 @@ class Assignment extends Model
                 $assignment_ids = $course->assignments->pluck('id')->toArray();
                 $auto_release_show_dates_by_assignment_id = $autoRelease->getAutoReleaseShowDatesByAssignmentId($assignment_ids);
                 $user_ids = $course->enrolledUsers->pluck('id')->toArray();
-                $need_to_grades = SubmissionFile::selectRaw('assignment_id, COUNT(*) as count')
-                    ->whereNull('score')
-                    ->where('type','<>','no upload')
-                    ->whereNotNull('question_id')
-                    ->whereIn('user_id', $user_ids)
-                    ->groupBy('assignment_id')
-                    ->get();
-
-                foreach ($need_to_grades as $need_to_grade) {
-                    $need_to_grade_by_assignment_id[$need_to_grade->assignment_id] = $need_to_grade->count;
-                }
+                $need_to_grade_by_assignment_id = (new SubmissionFile())->numToGradeByAssignmentId($assignment_ids);
 
                 if ($course->lms) {
 
@@ -811,6 +801,10 @@ class Assignment extends Model
                     $assignments_info[$key]['num_questions'] = $num_questions;//to be consistent with other collections
                     $assignments_info[$key]['num_to_passback'] = $num_to_passback_by_assignment_id[$assignment->id] ?? 0;
                     $assignments_info[$key]['num_to_grade'] = $need_to_grade_by_assignment_id[$assignment->id] ?? 0;
+                    foreach (AutoRelease::HELD_UNTIL_GRADED as $held_key) {
+                        $assignments_info[$key]["auto_release_stalled_$held_key"] = isset($auto_release_by_assignment_id[$assignment->id])
+                            && $auto_release_by_assignment_id[$assignment->id]->isStalled($held_key);
+                    }
                     $assign_tos = array_values($assign_to_groups[$assignment->id]);
                     $assignments_info[$key]['assign_tos'] = $assign_tos;
                     $can_change_late_policy = true;

@@ -195,7 +195,7 @@
         value="1"
         unchecked-value="0"
         class="custom-checkbox"
-        @change="initShowHideAssignmentProperty()"
+        @change="initShowHideAssignmentProperty"
       >
         Manual
       </b-form-checkbox>
@@ -236,6 +236,7 @@ import { confirmCanvasChanges, shownChangeLine } from '~/helpers/CanvasSyncConfi
 import axios from 'axios'
 import QuestionCircleTooltip from './QuestionCircleTooltip.vue'
 import { solutionsUnavailableReason } from '~/helpers/AssignmentProperties'
+import { confirmUngradedRelease, submissionsToGrade, ungradedReleaseMessage } from '~/helpers/ReleaseWarnings'
 
 // how each property is referred to in the "why is Auto unavailable" message
 const propertyDescriptions = {
@@ -347,6 +348,22 @@ export default {
         this.$noty.error(data.message)
         return false
       }
+      const held = data.held_releases.find(item => item.keys.includes(this.property))
+      if (held) {
+        return this.$bvModal.msgBoxConfirm(
+          `The release date has already passed, but ${submissionsToGrade(held.num_to_grade)} in ${this.assignment.name} still ` +
+          `${held.num_to_grade === 1 ? 'needs' : 'need'} to be graded. If you turn on auto, the ` +
+          `${propertyDescriptions[this.property]} won't be released automatically: we'll email the course instructor, ` +
+          'and you\'ll need to release them manually.',
+          {
+            title: 'Submissions Still Need Grading',
+            size: 'md',
+            buttonSize: 'sm',
+            okTitle: 'Turn On',
+            cancelTitle: 'Cancel',
+            centered: true
+          })
+      }
       if (!data.immediate_releases.some(item => item.keys.includes(this.property))) {
         return true
       }
@@ -369,8 +386,18 @@ export default {
           centered: true
         })
     },
-    async initShowHideAssignmentProperty () {
+    async initShowHideAssignmentProperty (value) {
       this.deactivateAutoRelease = 0
+      if (+value && ungradedReleaseMessage(this.assignment, this.property)) {
+        // let the checkbox's own change go through first, then uncheck it until the release is confirmed
+        await this.$nextTick()
+        this.assignment[this.property] = 0
+        if (await confirmUngradedRelease(this, this.assignment, this.property)) {
+          // the message already covers scores that students can't see yet, so there's no second confirmation
+          await this.submitShowHideAssignmentProperty(this.property)
+        }
+        return
+      }
       if (this.property === 'solutions_released' && !this.assignment[this.property]) {
         const allSolutionsReleasedWhenClosed = await this.allSolutionsReleasedWhenClosed()
         if (allSolutionsReleasedWhenClosed === 'error') {

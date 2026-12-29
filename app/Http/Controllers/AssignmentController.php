@@ -36,6 +36,7 @@ use App\Section;
 use App\Services\LatePenaltyRecalculator;
 use App\Solution;
 use App\Submission;
+use App\Grader;
 use App\SubmissionFile;
 use App\Traits\AssignmentProperties;
 use App\Traits\DateFormatter;
@@ -2326,6 +2327,12 @@ class AssignmentController extends Controller
                 $rubrics_by_question_id[$value->question_id] = RubricHelper::assignmentQuestionRubric($value, $questions_by_id[$value->question_id]->rubric ?? null);
             }
 
+            //graders without access to the whole assignment only see the students in their own sections
+            $grader_user_ids = (int)$request->user()->role === 4 && !(isset($access_level) && $access_level)
+                ? (new Grader())->enrollmentsByCourse($assignment->course_id)->pluck('id')->toArray()
+                : null;
+            $question_ids_to_grade = (new SubmissionFile())->questionIdsToGrade($assignment->id, $grader_user_ids);
+
             $dom = new DOMDocument();
             foreach ($assignment_questions_where_student_can_upload_file as $question) {
                 $question_id = $question->question_id;
@@ -2355,6 +2362,8 @@ class AssignmentController extends Controller
                 $response['questions'][] = ['text' => "$question->order",
                     'value' => $question->question_id,
                     'solution' => $solution,
+                    'needs_grading' => in_array($question->question_id, $question_ids_to_grade),
+                    'discuss_it' => $questions_by_id[$question_id]->qti_json_type === 'discuss_it',
                     'rubric' => $rubrics_by_question_id[$question->question_id]];
             }
             $response['assignment'] = [

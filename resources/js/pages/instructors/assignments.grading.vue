@@ -3573,6 +3573,14 @@ export default {
           return false
         }
         this.questionView = this.questionOptions[0].value
+        if (this.$route.query.view === 'ungraded') {
+          // from the link in the release warning: the first question with something to grade, already filtered
+          const toGrade = this.questionOptions.find(question => question.needs_grading)
+          if (toGrade) {
+            this.questionView = toGrade.value
+            this.gradeView = toGrade.discuss_it ? 'ungradedDiscussions' : 'ungradedOpenEndedSubmissions'
+          }
+        }
         this.getOpenRegradeRequests()
         let sections = data.sections
         this.hasMultipleSections = sections.length > 1
@@ -4545,6 +4553,8 @@ export default {
           if (replaced()) {
             return false
           }
+          // the filter below needs this question's discussions, not the previous question's (or none, on the first load)
+          this.discussionsByUserId = data.discussions_by_user_id
           switch (this.gradeView) {
             case ('ungradedDiscussions'):
               const studentsWhoSubmittedComments = []

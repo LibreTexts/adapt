@@ -3,7 +3,7 @@
     <AllFormErrors :all-form-errors="allFormErrors" :modal-id="'modal-form-errors-auto-release'" />
     <b-modal id="modal-confirm-global-update-auto-release-property"
              title="Confirm Global Update"
-             :size="immediateReleases.length ? 'lg' : 'md'"
+             :size="immediateReleases.length || heldReleases.length || ungradedAssignments.length ? 'lg' : 'md'"
              no-close-on-backdrop
     >
       <p>
@@ -66,6 +66,28 @@
           </b-tbody>
         </b-table-simple>
       </div>
+      <b-alert v-if="heldReleases.length" id="held-releases-warning" variant="warning" class="mt-3 mb-0" show>
+        <p class="mb-1">
+          <strong>These won't be auto-released because submissions still need to be graded.</strong>
+          The course instructor will be emailed, and they'll need to be released manually:
+        </p>
+        <ul class="mb-0">
+          <li v-for="held in heldReleases" :key="`held-release-${held.id}`">
+            {{ held.name }}: {{ held.items.join(' and ') }} ({{ held.num_to_grade }} to grade)
+          </li>
+        </ul>
+      </b-alert>
+      <b-alert v-if="ungradedAssignments.length" id="ungraded-assignments-warning" variant="warning" class="mb-0" show>
+        <p class="mb-1">
+          <strong>There are outstanding ungraded questions.</strong>
+          Releasing the scores and statistics now will be an incomplete picture of these assignments:
+        </p>
+        <ul class="mb-0">
+          <li v-for="ungraded in ungradedAssignments" :key="`ungraded-assignment-${ungraded.id}`">
+            {{ ungraded.name }} ({{ ungraded.num_to_grade }} to grade)
+          </li>
+        </ul>
+      </b-alert>
       <template #modal-footer>
         <b-button
           size="sm"
@@ -524,6 +546,8 @@ export default {
   },
   data: () => ({
       immediateReleases: [],
+      heldReleases: [],
+      ungradedAssignments: [],
       immediateReleaseItems: [
         { key: 'shown', label: 'Assignment' },
         { key: 'show_scores', label: 'Scores' },
@@ -665,7 +689,7 @@ export default {
         this.$noty.error(error.message)
       }
     },
-    async getImmediateReleases () {
+    async getReleaseWarnings (setting) {
       try {
         const { data } = await axios.get(`/api/auto-release/global-update/course/${this.courseId}/immediate-releases`,
           { params: { update_item: this.globalAutoRelease.update_item } })
@@ -673,7 +697,12 @@ export default {
           this.$noty.error(data.message)
           return false
         }
-        this.immediateReleases = data.immediate_releases
+        if (setting === 'auto') {
+          this.immediateReleases = data.immediate_releases
+          this.heldReleases = data.held_releases
+        } else {
+          this.ungradedAssignments = data.ungraded_assignments
+        }
         return true
       } catch (error) {
         this.$noty.error(error.message)
@@ -686,7 +715,9 @@ export default {
         return false
       }
       this.immediateReleases = []
-      if (setting === 'auto' && value && !await this.getImmediateReleases()) {
+      this.heldReleases = []
+      this.ungradedAssignments = []
+      if (value && !await this.getReleaseWarnings(setting)) {
         return false
       }
       this.globalAutoRelease.setting = setting
