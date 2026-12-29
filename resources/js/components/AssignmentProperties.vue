@@ -1634,10 +1634,35 @@
             <ConsultInsight :url="'https://commons.libretexts.org/insight/dynamic-questioning-properties'" />
           </div>
         </template>
+        <div v-if="user.role ===2">
+          <b-form-group label-cols-sm="4" label-cols-lg="4" label-for="algorithmic">
+            <template v-slot:label>
+              Algorithmic Questioning*
+              <QuestionCircleTooltip :id="'algorithmic-tooltip'" />
+              <b-tooltip target="algorithmic-tooltip" delay="250" triggers="hover focus">
+                WeBWork and IMathAS support algorithmic questions. Students will receive slight variations of the
+                original question.
+              </b-tooltip>
+            </template>
+            <b-form-radio-group id="algorithmic"
+                                v-model="form.algorithmic"
+                                required
+                                stacked
+                                :disabled="isLocked(hasSubmissionsOrFileSubmissions)"
+            >
+              <b-form-radio value="1">
+                Yes
+              </b-form-radio>
+              <b-form-radio value="0">
+                No
+              </b-form-radio>
+            </b-form-radio-group>
+          </b-form-group>
+        </div>
         <b-form-group
           v-show="form.assessment_type !== 'clicker'"
           label-cols-sm="4"
-          label-cols-lg="3"
+          label-cols-lg="4"
           label-for="randomizations"
         >
           <template v-slot:label>
@@ -1665,7 +1690,7 @@
         <b-form-group
           v-show="form.source === 'a' && parseInt(form.randomizations) === 1"
           label-cols-sm="4"
-          label-cols-lg="3"
+          label-cols-lg="4"
           label-for="number_of_randomized_assessments"
         >
           <template v-slot:label>
@@ -1690,103 +1715,89 @@
             </b-col>
           </b-form-row>
         </b-form-group>
-        <!-- threaded assignments: students work through the questions in order -->
-        <template v-if="form.source === 'a' && throttleAssessmentTypes.includes(form.assessment_type) && !isFormativeCourse && +form.formative !== 1">
-          <b-form-group label-cols-sm="4" label-cols-lg="3" label-for="throttle">
-            <template v-slot:label>
-              Question order*
-              <QuestionCircleTooltip :id="'throttle-tooltip'" />
-              <b-tooltip target="throttle-tooltip" delay="250" triggers="hover focus">
-                Whether students have to work through the questions in the order you've set.
-              </b-tooltip>
-            </template>
-            <b-form-radio-group id="throttle"
-                                v-model="form.throttle"
-                                stacked
-                                :disabled="isBetaAssignment"
-                                @change="form.errors.clear('throttle')"
-            >
-              <b-form-radio value="">
-                Any order
-                <QuestionCircleTooltip :id="'throttle-any-order-tooltip'" />
-                <b-tooltip target="throttle-any-order-tooltip" delay="250" triggers="hover focus">
-                  Students can open and submit the questions in whatever order they like.
-                </b-tooltip>
-              </b-form-radio>
-              <b-form-radio value="progress">
-                Throttled Progress
-                <QuestionCircleTooltip :id="'throttle-progress-tooltip'" />
-                <b-tooltip target="throttle-progress-tooltip" delay="250" triggers="hover focus">
-                  Students only see a question once they've finished the ones before it. Until then it shows a lock, says which question to finish first, and offers a button to go there. Good for work that builds step by step, or when later questions would give away earlier answers.
-                </b-tooltip>
-              </b-form-radio>
-              <b-form-radio value="submissions">
-                Throttled Submissions
-                <QuestionCircleTooltip :id="'throttle-submissions-tooltip'" />
-                <b-tooltip target="throttle-submissions-tooltip" delay="250" triggers="hover focus">
-                  Students can read every question from the start, but can't submit one until they've finished the ones before it. Locked questions show a lock in the question numbers. Good when students should see where the assignment is going.
-                </b-tooltip>
-              </b-form-radio>
-            </b-form-radio-group>
-            <ErrorMessage :message="form.errors.get('throttle')" />
-          </b-form-group>
-          <b-form-group v-if="form.throttle"
-                        label-cols-sm="4"
-                        label-cols-lg="3"
-                        label-for="throttle_requires_correct"
+      </b-card>
+
+      <!-- Assignment Limitations: whether students work through the questions in order -->
+      <b-card
+        v-if="form.source === 'a' && throttleAssessmentTypes.includes(form.assessment_type) && !isFormativeCourse && +form.formative !== 1"
+        :header-html="getHeaderHtml('Assignment Limitations')"
+        body-class="pb-0 card-body-pl"
+        class="mb-3"
+      >
+        <b-form-group label-cols-sm="4" label-cols-lg="4" label-for="throttle">
+          <template v-slot:label>
+            Limitation Mode*
+            <QuestionCircleTooltip :id="'throttle-tooltip'" />
+            <b-tooltip target="throttle-tooltip" delay="250" triggers="hover focus">
+              Whether students have to complete the questions in the order you've set.
+            </b-tooltip>
+          </template>
+          <b-form-radio-group id="throttle"
+                              v-model="form.throttle"
+                              stacked
+                              :disabled="isBetaAssignment"
+                              @change="form.errors.clear('throttle')"
           >
-            <template v-slot:label>
-              A question is finished when it's*
-            </template>
-            <b-form-radio-group id="throttle_requires_correct"
-                                v-model="form.throttle_requires_correct"
-                                stacked
-                                :disabled="isBetaAssignment"
-                                @change="form.errors.clear('throttle_requires_correct')"
-            >
-              <b-form-radio :value="0">
-                Submitted
-                <QuestionCircleTooltip :id="'throttle-submitted-tooltip'" />
-                <b-tooltip target="throttle-submitted-tooltip" delay="250" triggers="hover focus">
-                  A question is finished once the student submits it, right or wrong. Questions with nothing to submit are skipped, so they never hold anyone up.
-                </b-tooltip>
-              </b-form-radio>
-              <b-form-radio :value="1" :disabled="!throttleCorrectAssessmentTypes.includes(form.assessment_type)">
-                Correct
-                <QuestionCircleTooltip :id="'throttle-correct-tooltip'" />
-                <b-tooltip target="throttle-correct-tooltip" delay="250" triggers="hover focus">
-                  An auto-graded question is finished once the student gets it right, uses all of its attempts, gives up, or is shown the solution, so nobody gets stuck. Questions with no auto-graded part don't hold anyone up. Only for real time and learning tree assignments, where students see whether they're right.
-                </b-tooltip>
-              </b-form-radio>
-            </b-form-radio-group>
-            <ErrorMessage :message="form.errors.get('throttle_requires_correct')" />
-          </b-form-group>
-        </template>
-        <div v-if="user.role ===2">
-          <b-form-group label-cols-sm="4" label-cols-lg="3" label-for="algorithmic">
-            <template v-slot:label>
-              Algorithmic*
-              <QuestionCircleTooltip :id="'algorithmic-tooltip'" />
-              <b-tooltip target="algorithmic-tooltip" delay="250" triggers="hover focus">
-                WeBWork and IMathAS support algorithmic questions. Students will receive slight variations of the
-                original question.
+            <b-form-radio value="">
+              Unthrottled
+              <QuestionCircleTooltip :id="'throttle-unthrottled-tooltip'" />
+              <b-tooltip target="throttle-unthrottled-tooltip" delay="250" triggers="hover focus">
+                Students can open and submit the questions in whatever order they like.
               </b-tooltip>
-            </template>
-            <b-form-radio-group id="algorithmic"
-                                v-model="form.algorithmic"
-                                required
-                                stacked
-                                :disabled="isLocked(hasSubmissionsOrFileSubmissions)"
-            >
-              <b-form-radio value="1">
-                Yes
-              </b-form-radio>
-              <b-form-radio value="0">
-                No
-              </b-form-radio>
-            </b-form-radio-group>
-          </b-form-group>
-        </div>
+            </b-form-radio>
+            <b-form-radio value="submissions">
+              Throttled Submitting only
+              <QuestionCircleTooltip :id="'throttle-submissions-tooltip'" />
+              <b-tooltip target="throttle-submissions-tooltip" delay="250" triggers="hover focus">
+                Students can read every question from the start, but can't submit one until they've completed the ones before it. Locked questions show a lock in the question numbers. Good when students should see where the assignment is going.
+              </b-tooltip>
+            </b-form-radio>
+            <b-form-radio value="progress">
+              Throttled Viewing and Submitting
+              <QuestionCircleTooltip :id="'throttle-progress-tooltip'" />
+              <b-tooltip target="throttle-progress-tooltip" delay="250" triggers="hover focus">
+                Students only see a question once they've completed the ones before it. Until then it shows a lock, says which question to complete first, and offers a button to go there. Good for work that builds step by step, or when later questions would give away earlier answers.
+              </b-tooltip>
+            </b-form-radio>
+            <!-- not available yet: see showThreadedLimitationMode -->
+            <b-form-radio v-if="showThreadedLimitationMode" value="threaded">
+              Threaded
+            </b-form-radio>
+          </b-form-radio-group>
+          <ErrorMessage :message="form.errors.get('throttle')" />
+        </b-form-group>
+        <b-form-group v-if="form.throttle"
+                      label-class="pl-4"
+                      label-cols-sm="4"
+                      label-cols-lg="4"
+                      label-for="throttle_requires_correct"
+        >
+          <template v-slot:label>
+            Completion Criterion*
+          </template>
+          <b-form-radio-group id="throttle_requires_correct"
+                              v-model="form.throttle_requires_correct"
+                              stacked
+                              :disabled="isBetaAssignment"
+                              @change="form.errors.clear('throttle_requires_correct')"
+          >
+            <b-form-radio :value="0">
+              Submitted
+              <QuestionCircleTooltip :id="'throttle-submitted-tooltip'" />
+              <b-tooltip target="throttle-submitted-tooltip" delay="250" triggers="hover focus">
+                Completion happens once the student submits the question, right or wrong. Exposition entries are skipped, so they never hold anyone up.
+              </b-tooltip>
+            </b-form-radio>
+            <b-form-radio :value="1" :disabled="!throttleCorrectAssessmentTypes.includes(form.assessment_type)">
+              Correct
+              <QuestionCircleTooltip :id="'throttle-correct-tooltip'" />
+              <b-tooltip target="throttle-correct-tooltip" delay="250" triggers="hover focus">
+                For auto-graded questions, completion happens once the student gets it right, uses all of its attempts, gives up, or is shown the solution, so nobody gets stuck. Exposition entries and other questions with no auto-graded part don't hold anyone up. Only for real time and learning tree assignments, where students see whether they're right.
+              </b-tooltip>
+            </b-form-radio>
+          </b-form-radio-group>
+          <ErrorMessage :message="form.errors.get('throttle_requires_correct')" />
+        </b-form-group>
       </b-card>
 
       <!-- Flashcard Settings: only shown when assessment_type === 'flashcard' -->
@@ -2448,6 +2459,8 @@ export default {
   },
   data: () => ({
     // threaded assignments (App\Helpers\AssignmentThrottle)
+    // set to true to offer "Threaded" as a Limitation Mode; the server needs to support it first
+    showThreadedLimitationMode: false,
     throttleAssessmentTypes: ['real time', 'delayed', 'learning tree'],
     throttleCorrectAssessmentTypes: ['real time', 'learning tree'],
     submittedWorkQuestionTypeOptions: submittedWorkQuestionTypeOptions,
@@ -2556,7 +2569,7 @@ export default {
     }
   },
   watch: {
-    // question order only works for some assessment types, and "correct" only where students see whether they're right
+    // limitation modes only work for some assessment types, and "correct" only where students see whether they're right
     'form.assessment_type' (assessmentType) {
       if (!this.throttleAssessmentTypes.includes(assessmentType)) {
         this.form.throttle = ''
