@@ -513,6 +513,29 @@ class Question extends Model
     }
 
     /**
+     * Images added in the editor are saved with a signed S3 url that expires after 7 days, so every piece of html
+     * that has one needs a new url each time the question is shown.  Anything that isn't html with one of our
+     * uploads is returned exactly as it was.
+     *
+     * @param mixed $value
+     * @param DOMDocument $htmlDom
+     * @return mixed
+     */
+    private
+    function _addTimeToNestedS3Files($value, DOMDocument $htmlDom)
+    {
+        if (is_array($value)) {
+            foreach ($value as $key => $nested_value) {
+                $value[$key] = $this->_addTimeToNestedS3Files($nested_value, $htmlDom);
+            }
+            return $value;
+        }
+        $has_s3_upload = is_string($value)
+            && preg_match('#<(img|a)\s[^>]*amazonaws\.com/[^>]*uploads/(images|secondary-content|assignment-instructions)/#i', $value);
+        return $has_s3_upload ? $this->addTimeToS3Files($value, $htmlDom, false) : $value;
+    }
+
+    /**
      * @param string $qti_json
      * @param $seed
      * @param bool $show_solution
@@ -540,6 +563,12 @@ class Question extends Model
                 } else {
                     $qti_array[$key] = $this->addTimeToS3Files($qti_array[$key], $domDocument, false);
                 }
+            }
+        }
+        //...and everywhere else an image can be added (answer choices, feedback, flashcard text, etc.)
+        foreach ($qti_array as $key => $value) {
+            if (!in_array($key, ['itemBody', 'prompt'], true)) {
+                $qti_array[$key] = $this->_addTimeToNestedS3Files($value, $domDocument);
             }
         }
         switch ($question_type) {
