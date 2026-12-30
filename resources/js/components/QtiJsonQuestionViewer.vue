@@ -946,7 +946,8 @@ export default {
           break
         case ('fill_in_the_blank'):
           response = []
-          $('input.fill-in-the-blank').each(function () {
+          // Only read this viewer's inputs: the page can also hold a hidden copy filled in with the answer key
+          $(this.$refs.fillInTheBlankViewer.$el).find('input.fill-in-the-blank').each(function () {
             if ($(this).val() === '') {
               $(this).addClass('is-invalid-border')
               invalidResponse = true
